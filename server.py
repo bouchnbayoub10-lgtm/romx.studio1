@@ -163,9 +163,9 @@ def serve_frontend():
 
 
 @app.get("/mobile", response_class=HTMLResponse)
-def serve_mobile_redirect():
-    # Unified app: serve the same responsive full-featured app on /mobile too
-    return serve_frontend()
+def serve_mobile():
+    f = resolve_ui_file("mobile.html")
+    return f.read_text(encoding="utf-8") if f.exists() else serve_frontend()
 
 
 @app.get("/manifest.json")
@@ -431,7 +431,7 @@ async def update_from_zip(request: Request):
         threading.Timer(0.7, lambda: os._exit(0)).start()
         return {"status": "restarting_updater", "files": ["ROMX.exe (Full Update)"]}
 
-    allowed = {"index.html", "server.py", "launcher.py", "manifest.json", "sw.js", "icon-192.png", "icon-512.png", "icon.ico", "README.md", "requirements.txt", "update.py", "installer_gui.py"}
+    allowed = {"index.html", "mobile.html", "server.py", "launcher.py", "manifest.json", "sw.js", "icon-192.png", "icon-512.png", "icon.ico", "README.md", "requirements.txt", "update.py", "installer_gui.py"}
     updated = []
     with zipfile.ZipFile(io.BytesIO(raw)) as zf:
         for member in zf.namelist():
@@ -451,9 +451,12 @@ async def update_from_zip(request: Request):
     return {"status": "updated", "files": updated}
 
 
+DEFAULT_GITHUB_REPO = "bouchnbayoub10-lgtm/romx.studio1"
+
 class GithubUpdateReq(BaseModel):
-    repo: str  # e.g. "username/romx-studio"
+    repo: str = DEFAULT_GITHUB_REPO
     branch: str = "main"
+    token: str = ""
 
 
 @app.post("/api/update/from-github")
@@ -480,7 +483,14 @@ def update_from_github(payload: GithubUpdateReq):
     (APP_ROOT / "assets").mkdir(parents=True, exist_ok=True)
     for fname in ["index.html", "server.py", "manifest.json", "sw.js", "assets/track_android.jpg", "assets/track_windows.jpg", "assets/track_rom.jpg", "assets/track_code.jpg"]:
         try:
-            with urllib.request.urlopen(f"{base_url}/{fname}", timeout=10) as resp:
+            tok = getattr(payload, "token", "").strip()
+            if not tok:
+                tok_file = Path.home() / "Documents" / "ROMX_Studio_Data" / "github_token.txt"
+                if tok_file.exists():
+                    tok = tok_file.read_text(encoding="utf-8").strip()
+            headers = {"Authorization": f"Bearer {tok}"} if tok else {}
+            req = urllib.request.Request(f"{base_url}/{fname}", headers=headers)
+            with urllib.request.urlopen(req, timeout=10) as resp:
                 (APP_ROOT / fname).write_bytes(resp.read())
                 updated.append(fname)
         except Exception:

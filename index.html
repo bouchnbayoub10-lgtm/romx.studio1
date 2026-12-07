@@ -1718,7 +1718,8 @@
       <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
         <div class="text-xs font-bold text-white">1. التحديث التلقائي من GitHub</div>
         <div class="flex gap-2">
-          <input id="githubRepoInput" type="text" dir="ltr" placeholder="username/romx-studio" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-cyan-300" />
+          <input id="githubRepoInput" type="text" dir="ltr" value="bouchnbayoub10-lgtm/romx.studio1" placeholder="bouchnbayoub10-lgtm/romx.studio1" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-cyan-300" />
+          <input id="githubTokenInput" type="password" dir="ltr" placeholder="Token (اختياري للمستودع الخاص)" class="w-28 bg-slate-900 border border-slate-700 rounded-lg px-2 py-1.5 text-[11px] font-mono text-amber-300" />
           <button id="runGithubUpdateBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-extrabold">تحديث</button>
         </div>
       </div>
@@ -1735,7 +1736,7 @@
 
   <script>
     document.getElementById('openUpdateModalBtn')?.addEventListener('click', async () => {
-      try { document.getElementById('githubRepoInput').value = localStorage.getItem('romx_github_repo') || ''; } catch(e) {}
+      try { document.getElementById('githubRepoInput').value = localStorage.getItem('romx_github_repo') || 'bouchnbayoub10-lgtm/romx.studio1'; } catch(e) {}
       openModal('updateModal');
       try {
         const res = await fetch('/api/update/config');
@@ -1756,7 +1757,7 @@
       msg.classList.remove('hidden');
       msg.textContent = 'جاري جلب التحديث من GitHub...';
       try {
-        const res = await fetch('/api/update/from-github', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ repo }) });
+        const res = await fetch('/api/update/from-github', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ repo, token: document.getElementById('githubTokenInput')?.value.trim() || '' }) });
         const data = await res.json();
         if (res.ok) {
           msg.textContent = data.status === 'restarting_updater' ? 'جاري تشغيل المحدّث الشامل update.exe وإعادة التشغيل...' : ('تم التحديث (' + data.files.join(', ') + '). أعد فتح التطبيق أو حدّث الصفحة!');

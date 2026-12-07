@@ -16,6 +16,7 @@ from tkinter import filedialog, messagebox, ttk
 
 DATA_DIR = Path.home() / "Documents" / "ROMX_Studio_Data"
 CONFIG_FILE = DATA_DIR / "updater_config.json"
+DEFAULT_REPO = "bouchnbayoub10-lgtm/romx.studio1"
 
 
 def load_config() -> dict:
@@ -24,7 +25,7 @@ def load_config() -> dict:
             return json.loads(CONFIG_FILE.read_text(encoding="utf-8"))
         except Exception:
             pass
-    return {"repo": ""}
+    return {"repo": "bouchnbayoub10-lgtm/romx.studio1"}
 
 
 def save_config(cfg: dict):
