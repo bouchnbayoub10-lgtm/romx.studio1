@@ -23,6 +23,13 @@ jobs:
                   gradlePluginPortal()
               }
           }
+          dependencyResolutionManagement {
+              repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+              repositories {
+                  google()
+                  mavenCentral()
+              }
+          }
           rootProject.name = "RomxStudio"
           include ':app'
           EOF
@@ -80,7 +87,6 @@ jobs:
           import android.content.SharedPreferences;
           import android.graphics.Color;
           import android.os.Bundle;
-          import android.view.View;
           import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
@@ -91,7 +97,6 @@ jobs:
 
           public class MainActivity extends Activity {
               private WebView webView;
-              private LinearLayout bar;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -103,7 +108,7 @@ jobs:
                   root.setOrientation(LinearLayout.VERTICAL);
                   root.setBackgroundColor(Color.parseColor("#0b0e14"));
 
-                  bar = new LinearLayout(this);
+                  LinearLayout bar = new LinearLayout(this);
                   bar.setOrientation(LinearLayout.HORIZONTAL);
                   bar.setPadding(16, 16, 16, 16);
 
