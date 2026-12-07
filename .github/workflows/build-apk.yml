@@ -13,17 +13,11 @@ jobs:
       - name: Install Buildozer
         run: |
           pip3 install --upgrade pip
-          pip3 install --upgrade buildozer "cython<3" "setuptools<70"
+          pip3 install --upgrade https://github.com/kivy/buildozer/archive/master.zip "cython<3" "setuptools<70"
       - name: Configure Spec & Build APK
         working-directory: android_apk
         run: |
-          cat << 'EOF' >> buildozer.spec
-          android.api = 33
-          android.minapi = 21
-          android.ndk = 25b
-          android.build_tools = 33.0.2
-          android.accept_sdk_license = True
-          EOF
+          python3 -c 'from pathlib import Path; p=Path("buildozer.spec"); t=p.read_text(); ins="\nandroid.api = 33\nandroid.minapi = 21\nandroid.ndk = 25b\nandroid.build_tools = 34.0.0\nandroid.accept_sdk_license = True\n"; p.write_text(t.replace("[buildozer]", ins+"\n[buildozer]", 1) if "[buildozer]" in t else t+ins)'
           buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
