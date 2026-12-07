@@ -5,39 +5,159 @@ jobs:
   build-apk:
     runs-on: ubuntu-22.04
     steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake lld
-      - name: Install Buildozer
-        run: |
-          pip3 install --upgrade pip
-          pip3 install --upgrade https://github.com/kivy/buildozer/archive/master.zip "cython<3" "setuptools<70"
-      - name: Cache Buildozer
-        uses: actions/cache@v4
+      - uses: actions/setup-java@v4
         with:
-          path: |
-            android_apk/.buildozer
-          key: buildozer-${{ runner.os }}-${{ hashFiles('android_apk/buildozer.spec') }}
-      - name: Use Pre-installed Android SDK & Build APK
-        working-directory: android_apk
+          distribution: 'temurin'
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: '8.5'
+      - name: Generate Native Android WebView App
         run: |
-          export SDK="/usr/local/lib/android/sdk"
-          export NDK=$(ls -d "$SDK"/ndk/* 2>/dev/null | head -n 1)
-          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-33" "build-tools;34.0.0" || true
-          python3 - << 'PYEOF'
-          import os
-          from pathlib import Path
-          p = Path("buildozer.spec")
-          t = p.read_text()
-          sdk = os.environ["SDK"]
-          ndk = os.environ["NDK"]
-          ins = f"\nandroid.api = 33\nandroid.minapi = 21\nandroid.sdk_path = {sdk}\nandroid.ndk_path = {ndk}\nandroid.skip_update = True\nandroid.accept_sdk_license = True\n"
-          p.write_text(t.replace("[buildozer]", ins + "\n[buildozer]", 1) if "[buildozer]" in t else t + ins)
-          PYEOF
-          buildozer -v android debug
+          mkdir -p android_native/app/src/main/java/com/romx/studio
+          cat << 'EOF' > android_native/settings.gradle
+          pluginManagement {
+              repositories {
+                  google()
+                  mavenCentral()
+                  gradlePluginPortal()
+              }
+          }
+          rootProject.name = "RomxStudio"
+          include ':app'
+          EOF
+
+          cat << 'EOF' > android_native/gradle.properties
+          android.useAndroidX=false
+          org.gradle.jvmargs=-Xmx1536m
+          EOF
+
+          cat << 'EOF' > android_native/app/build.gradle
+          plugins {
+              id 'com.android.application' version '8.2.2'
+          }
+          android {
+              namespace 'com.romx.studio'
+              compileSdk 33
+              defaultConfig {
+                  applicationId "com.romx.studio"
+                  minSdk 21
+                  targetSdk 33
+                  versionCode 1
+                  versionName "7.1"
+              }
+              compileOptions {
+                  sourceCompatibility JavaVersion.VERSION_17
+                  targetCompatibility JavaVersion.VERSION_17
+              }
+          }
+          EOF
+
+          cat << 'EOF' > android_native/app/src/main/AndroidManifest.xml
+          <?xml version="1.0" encoding="utf-8"?>
+          <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+              <uses-permission android:name="android.permission.INTERNET" />
+              <application
+                  android:label="ROMX Studio"
+                  android:usesCleartextTraffic="true">
+                  <activity
+                      android:name=".MainActivity"
+                      android:exported="true"
+                      android:configChanges="orientation|screenSize|keyboardHidden">
+                      <intent-filter>
+                          <action android:name="android.intent.action.MAIN" />
+                          <category android:name="android.intent.category.LAUNCHER" />
+                      </intent-filter>
+                  </activity>
+              </application>
+          </manifest>
+          EOF
+
+          cat << 'EOF' > android_native/app/src/main/java/com/romx/studio/MainActivity.java
+          package com.romx.studio;
+
+          import android.app.Activity;
+          import android.content.SharedPreferences;
+          import android.graphics.Color;
+          import android.os.Bundle;
+          import android.view.View;
+          import android.webkit.WebChromeClient;
+          import android.webkit.WebSettings;
+          import android.webkit.WebView;
+          import android.webkit.WebViewClient;
+          import android.widget.Button;
+          import android.widget.EditText;
+          import android.widget.LinearLayout;
+
+          public class MainActivity extends Activity {
+              private WebView webView;
+              private LinearLayout bar;
+
+              @Override
+              protected void onCreate(Bundle savedInstanceState) {
+                  super.onCreate(savedInstanceState);
+                  SharedPreferences prefs = getSharedPreferences("romx_prefs", MODE_PRIVATE);
+                  String savedUrl = prefs.getString("pc_url", "http://192.168.1.100:8000");
+
+                  LinearLayout root = new LinearLayout(this);
+                  root.setOrientation(LinearLayout.VERTICAL);
+                  root.setBackgroundColor(Color.parseColor("#0b0e14"));
+
+                  bar = new LinearLayout(this);
+                  bar.setOrientation(LinearLayout.HORIZONTAL);
+                  bar.setPadding(16, 16, 16, 16);
+
+                  EditText urlInput = new EditText(this);
+                  urlInput.setText(savedUrl);
+                  urlInput.setTextColor(Color.WHITE);
+                  urlInput.setHintTextColor(Color.GRAY);
+                  urlInput.setSingleLine(true);
+                  urlInput.setLayoutParams(new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
+
+                  Button connectBtn = new Button(this);
+                  connectBtn.setText("اتصال");
+
+                  bar.addView(urlInput);
+                  bar.addView(connectBtn);
+
+                  webView = new WebView(this);
+                  WebSettings ws = webView.getSettings();
+                  ws.setJavaScriptEnabled(true);
+                  ws.setDomStorageEnabled(true);
+                  webView.setWebViewClient(new WebViewClient());
+                  webView.setWebChromeClient(new WebChromeClient());
+                  webView.setLayoutParams(new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+                  connectBtn.setOnClickListener(v -> {
+                      String u = urlInput.getText().toString().trim();
+                      if (!u.startsWith("http://") && !u.startsWith("https://")) {
+                          u = "http://" + u;
+                      }
+                      prefs.edit().putString("pc_url", u).apply();
+                      webView.loadUrl(u);
+                  });
+
+                  root.addView(bar);
+                  root.addView(webView);
+                  setContentView(root);
+                  webView.loadUrl(savedUrl);
+              }
+
+              @Override
+              public void onBackPressed() {
+                  if (webView != null && webView.canGoBack()) {
+                      webView.goBack();
+                  } else {
+                      super.onBackPressed();
+                  }
+              }
+          }
+          EOF
+      - name: Build APK with Gradle
+        working-directory: android_native
+        run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: romx-studio-apk
-          path: android_apk/bin/*.apk
+          path: android_native/app/build/outputs/apk/debug/app-debug.apk
