@@ -14,10 +14,28 @@ jobs:
         run: |
           pip3 install --upgrade pip
           pip3 install --upgrade https://github.com/kivy/buildozer/archive/master.zip "cython<3" "setuptools<70"
-      - name: Configure Spec & Build APK
+      - name: Cache Buildozer
+        uses: actions/cache@v4
+        with:
+          path: |
+            android_apk/.buildozer
+          key: buildozer-${{ runner.os }}-${{ hashFiles('android_apk/buildozer.spec') }}
+      - name: Use Pre-installed Android SDK & Build APK
         working-directory: android_apk
         run: |
-          python3 -c 'from pathlib import Path; p=Path("buildozer.spec"); t=p.read_text(); ins="\nandroid.api = 33\nandroid.minapi = 21\nandroid.ndk = 25b\nandroid.build_tools = 34.0.0\nandroid.accept_sdk_license = True\n"; p.write_text(t.replace("[buildozer]", ins+"\n[buildozer]", 1) if "[buildozer]" in t else t+ins)'
+          export SDK="/usr/local/lib/android/sdk"
+          export NDK=$(ls -d "$SDK"/ndk/* 2>/dev/null | head -n 1)
+          yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$SDK" "platforms;android-33" "build-tools;34.0.0" || true
+          python3 - << 'PYEOF'
+          import os
+          from pathlib import Path
+          p = Path("buildozer.spec")
+          t = p.read_text()
+          sdk = os.environ["SDK"]
+          ndk = os.environ["NDK"]
+          ins = f"\nandroid.api = 33\nandroid.minapi = 21\nandroid.sdk_path = {sdk}\nandroid.ndk_path = {ndk}\nandroid.skip_update = True\nandroid.accept_sdk_license = True\n"
+          p.write_text(t.replace("[buildozer]", ins + "\n[buildozer]", 1) if "[buildozer]" in t else t + ins)
+          PYEOF
           buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
