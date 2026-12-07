@@ -13,15 +13,17 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.5'
-      - name: Generate Full Self-Contained Android App
+      - name: Generate Modern Offline-First & Auto-Sync Android App
         run: |
           mkdir -p android_native/app/src/main/java/com/romx/studio
           mkdir -p android_native/app/src/main/assets/web/assets
+          mkdir -p android_native/app/src/main/res/mipmap-xxxhdpi android_native/app/src/main/res/mipmap-xxhdpi
 
-          # Copy full UI & assets into APK
           cp index.html android_native/app/src/main/assets/web/index.html
           cp -r assets/* android_native/app/src/main/assets/web/assets/ 2>/dev/null || true
           cp icon-192.png android_native/app/src/main/assets/web/ 2>/dev/null || true
+          cp icon-512.png android_native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || true
+          cp icon-192.png android_native/app/src/main/res/mipmap-xxhdpi/ic_launcher.png 2>/dev/null || true
           sed -i "s|'/assets/|'assets/|g; s|\"/assets/|\"assets/|g" android_native/app/src/main/assets/web/index.html
 
           cat << 'EOF' > android_native/settings.gradle
@@ -59,8 +61,8 @@ jobs:
                   applicationId "com.romx.studio"
                   minSdk 21
                   targetSdk 33
-                  versionCode 2
-                  versionName "7.2"
+                  versionCode 4
+                  versionName "7.4"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -76,6 +78,7 @@ jobs:
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
               <application
                   android:label="ROMX Studio"
+                  android:icon="@mipmap/ic_launcher"
                   android:usesCleartextTraffic="true">
                   <activity
                       android:name=".MainActivity"
@@ -98,16 +101,21 @@ jobs:
           import android.content.Intent;
           import android.content.SharedPreferences;
           import android.graphics.Color;
+          import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
+          import android.os.Build;
           import android.os.Bundle;
+          import android.util.TypedValue;
           import android.view.Gravity;
+          import android.view.Window;
+          import android.webkit.JavascriptInterface;
           import android.webkit.ValueCallback;
           import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
           import android.webkit.WebViewClient;
-          import android.widget.Button;
           import android.widget.EditText;
+          import android.widget.FrameLayout;
           import android.widget.LinearLayout;
           import android.widget.TextView;
 
@@ -117,37 +125,27 @@ jobs:
               private WebView webView;
               private ValueCallback<Uri[]> fileCallback;
               private SharedPreferences prefs;
+              private String currentMode = "local";
+
+              public class RomxBridge {
+                  @JavascriptInterface
+                  public String getPcUrl() {
+                      return prefs.getString("pc_url", "");
+                  }
+              }
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
+                  requestWindowFeature(Window.FEATURE_NO_TITLE);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                      getWindow().setStatusBarColor(Color.parseColor("#0b0e14"));
+                      getWindow().setNavigationBarColor(Color.parseColor("#0b0e14"));
+                  }
                   prefs = getSharedPreferences("romx_prefs", MODE_PRIVATE);
 
-                  LinearLayout root = new LinearLayout(this);
-                  root.setOrientation(LinearLayout.VERTICAL);
+                  FrameLayout root = new FrameLayout(this);
                   root.setBackgroundColor(Color.parseColor("#0b0e14"));
-
-                  // Compact Native Connection Bar
-                  LinearLayout bar = new LinearLayout(this);
-                  bar.setOrientation(LinearLayout.HORIZONTAL);
-                  bar.setGravity(Gravity.CENTER_VERTICAL);
-                  bar.setPadding(14, 10, 14, 10);
-                  bar.setBackgroundColor(Color.parseColor("#111827"));
-
-                  TextView title = new TextView(this);
-                  title.setText("ROMX");
-                  title.setTextColor(Color.parseColor("#22d3ee"));
-                  title.setTextSize(15);
-                  title.setPadding(0, 0, 16, 0);
-
-                  Button btnLocal = makeBtn("الهاتف", "#1e293b");
-                  Button btnPc = makeBtn("الكمبيوتر", "#0284c7");
-                  Button btnWeb = makeBtn("الإنترنت", "#059669");
-
-                  bar.addView(title);
-                  bar.addView(btnLocal);
-                  bar.addView(btnPc);
-                  bar.addView(btnWeb);
 
                   webView = new WebView(this);
                   WebSettings ws = webView.getSettings();
@@ -156,6 +154,7 @@ jobs:
                   ws.setAllowFileAccess(true);
                   ws.setAllowFileAccessFromFileURLs(true);
                   ws.setAllowUniversalAccessFromFileURLs(true);
+                  webView.addJavascriptInterface(new RomxBridge(), "RomxAndroid");
                   webView.setWebViewClient(new WebViewClient());
                   webView.setWebChromeClient(new WebChromeClient() {
                       @Override
@@ -170,46 +169,146 @@ jobs:
                           return true;
                       }
                   });
-                  webView.setLayoutParams(new LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+                  root.addView(webView, new FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
 
-                  btnLocal.setOnClickListener(v -> webView.loadUrl(LOCAL_URL));
-                  btnPc.setOnClickListener(v -> promptAndConnect("pc_url", "رابط الكمبيوتر (LAN)", "http://192.168.1.100:8000"));
-                  btnWeb.setOnClickListener(v -> promptAndConnect("web_url", "رابط البورت على الإنترنت", "https://"));
+                  TextView fab = new TextView(this);
+                  fab.setText("⚡ اتصال");
+                  fab.setTextColor(Color.parseColor("#67e8f9"));
+                  fab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+                  fab.setPadding(dp(14), dp(8), dp(14), dp(8));
+                  GradientDrawable pillBg = new GradientDrawable();
+                  pillBg.setColor(Color.parseColor("#CC0f172a"));
+                  pillBg.setCornerRadius(dp(24));
+                  pillBg.setStroke(dp(1), Color.parseColor("#6622d3ee"));
+                  fab.setBackground(pillBg);
+                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                      fab.setElevation(dp(8));
+                  }
 
-                  root.addView(bar);
-                  root.addView(webView);
+                  FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
+                          FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
+                  fabLp.gravity = Gravity.BOTTOM | Gravity.START;
+                  fabLp.setMargins(dp(14), 0, 0, dp(84));
+                  root.addView(fab, fabLp);
+
+                  fab.setOnClickListener(v -> showModernConnectionSheet());
+
                   setContentView(root);
                   webView.loadUrl(LOCAL_URL);
               }
 
-              private Button makeBtn(String label, String bgHex) {
-                  Button b = new Button(this);
-                  b.setText(label);
-                  b.setTextColor(Color.WHITE);
-                  b.setTextSize(11);
-                  b.setBackgroundColor(Color.parseColor(bgHex));
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                          0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
-                  lp.setMargins(6, 0, 6, 0);
-                  b.setLayoutParams(lp);
-                  return b;
+              private int dp(int v) {
+                  return Math.round(TypedValue.applyDimension(
+                          TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
               }
 
-              private void promptAndConnect(String prefKey, String title, String defVal) {
+              private void showModernConnectionSheet() {
+                  LinearLayout box = new LinearLayout(this);
+                  box.setOrientation(LinearLayout.VERTICAL);
+                  box.setPadding(dp(18), dp(16), dp(18), dp(16));
+                  box.setBackgroundColor(Color.parseColor("#0f172a"));
+
+                  TextView header = new TextView(this);
+                  header.setText("المزامنة والاتصال — ROMX Studio");
+                  header.setTextColor(Color.WHITE);
+                  header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+                  header.setPadding(0, 0, 0, dp(12));
+                  box.addView(header);
+
+                  AlertDialog dlg = new AlertDialog.Builder(this).setView(box).create();
+                  if (dlg.getWindow() != null) {
+                      GradientDrawable bg = new GradientDrawable();
+                      bg.setColor(Color.parseColor("#0f172a"));
+                      bg.setCornerRadius(dp(18));
+                      bg.setStroke(dp(1), Color.parseColor("#334155"));
+                      dlg.getWindow().setBackgroundDrawable(bg);
+                  }
+
+                  box.addView(makeModeCard("🔄 مزامنة فورية (الهاتف ↔ الكمبيوتر)",
+                          "نسخ ملفات MD والمشاريع (≤ 10 MB) تلقائياً بين الجهازين",
+                          false, () -> {
+                              dlg.dismiss();
+                              webView.evaluateJavascript("window.romxTriggerSync && window.romxTriggerSync()", null);
+                          }));
+
+                  box.addView(makeModeCard("📱 وضع الهاتف (محلي بدون إنترنت)",
+                          "تشغيل الواجهة والملفات المحفوظة على الهاتف",
+                          "local".equals(currentMode), () -> {
+                              currentMode = "local";
+                              webView.loadUrl(LOCAL_URL);
+                              dlg.dismiss();
+                          }));
+
+                  box.addView(makeModeCard("💻 ضبط رابط الكمبيوتر (LAN Wi-Fi)",
+                          prefs.getString("pc_url", "http://192.168.1.100:8000"),
+                          "pc".equals(currentMode), () -> {
+                              dlg.dismiss();
+                              promptUrl("pc_url", "pc", "رابط الكمبيوتر للمزامنة التلقائية", "http://192.168.1.100:8000");
+                          }));
+
+                  box.addView(makeModeCard("🌐 الاتصال بالإنترنت (Web Port)",
+                          prefs.getString("web_url", "https://"),
+                          "web".equals(currentMode), () -> {
+                              dlg.dismiss();
+                              promptUrl("web_url", "web", "رابط البورت على الإنترنت", "https://");
+                          }));
+
+                  dlg.show();
+              }
+
+              private LinearLayout makeModeCard(String title, String sub, boolean active, Runnable onClick) {
+                  LinearLayout card = new LinearLayout(this);
+                  card.setOrientation(LinearLayout.VERTICAL);
+                  card.setPadding(dp(14), dp(12), dp(14), dp(12));
+                  GradientDrawable bg = new GradientDrawable();
+                  bg.setColor(Color.parseColor(active ? "#164e63" : "#1e293b"));
+                  bg.setCornerRadius(dp(14));
+                  bg.setStroke(dp(1), Color.parseColor(active ? "#22d3ee" : "#334155"));
+                  card.setBackground(bg);
+
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                  lp.setMargins(0, 0, 0, dp(10));
+                  card.setLayoutParams(lp);
+
+                  TextView t1 = new TextView(this);
+                  t1.setText(title);
+                  t1.setTextColor(Color.WHITE);
+                  t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+
+                  TextView t2 = new TextView(this);
+                  t2.setText(sub);
+                  t2.setTextColor(Color.parseColor("#94a3b8"));
+                  t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+                  t2.setPadding(0, dp(3), 0, 0);
+
+                  card.addView(t1);
+                  card.addView(t2);
+                  card.setOnClickListener(v -> onClick.run());
+                  return card;
+              }
+
+              private void promptUrl(String prefKey, String modeName, String title, String defVal) {
                   EditText input = new EditText(this);
                   input.setText(prefs.getString(prefKey, defVal));
+                  input.setTextColor(Color.WHITE);
                   input.setSingleLine(true);
                   new AlertDialog.Builder(this)
                           .setTitle(title)
                           .setView(input)
-                          .setPositiveButton("اتصال", (d, w) -> {
+                          .setPositiveButton("حفظ واتصال", (d, w) -> {
                               String u = input.getText().toString().trim();
                               if (!u.startsWith("http://") && !u.startsWith("https://")) {
                                   u = "http://" + u;
                               }
                               prefs.edit().putString(prefKey, u).apply();
-                              webView.loadUrl(u);
+                              if ("pc".equals(modeName)) {
+                                  webView.evaluateJavascript("localStorage.setItem('romx_pc_url', " + org.json.JSONObject.quote(u) + "); window.romxTriggerSync && window.romxTriggerSync();", null);
+                              } else {
+                                  currentMode = modeName;
+                                  webView.loadUrl(u);
+                              }
                           })
                           .setNegativeButton("إلغاء", null)
                           .show();
