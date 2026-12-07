@@ -1,0 +1,3229 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#06b6d4" />
+  <link rel="manifest" href="/manifest.json" />
+  <title>ROMX Studio</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Cairo', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --panel: #131823;
+      --card: #171d2b;
+      --border: rgba(148, 163, 184, 0.14);
+    }
+    body {
+      background-color: var(--bg);
+      color: #e2e8f0;
+      font-family: 'Cairo', system-ui, sans-serif;
+      overflow-x: hidden;
+    }
+    .panel {
+      background-color: var(--panel);
+      border: 1px solid var(--border);
+    }
+    .card-item {
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      transition: transform 0.18s ease, border-color 0.18s ease;
+    }
+    .card-item:hover {
+      transform: translateY(-2px);
+      border-color: rgba(6, 182, 212, 0.45);
+    }
+    /* Circular expanding search */
+    .search-shell {
+      display: inline-flex;
+      align-items: center;
+      background-color: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 9999px;
+      height: 44px;
+      width: 44px;
+      overflow: hidden;
+      transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.2s ease;
+    }
+    .search-shell.open {
+      width: min(100%, 340px);
+      border-color: #06b6d4;
+    }
+    .search-shell input {
+      width: 0;
+      opacity: 0;
+      transition: opacity 0.2s ease;
+    }
+    .search-shell.open input {
+      width: 100%;
+      opacity: 1;
+      padding-left: 14px;
+    }
+    .md-preview h1 { font-size: 1.25rem; font-weight: 800; color: #f8fafc; margin-bottom: 0.5rem; }
+    .md-preview h2 { font-size: 1.05rem; font-weight: 700; color: #22d3ee; margin-top: 0.85rem; margin-bottom: 0.35rem; }
+    .md-preview p { color: #cbd5e1; line-height: 1.65; margin-bottom: 0.5rem; font-size: 0.9rem; }
+    .md-preview ul { list-style: disc; padding-right: 1.2rem; color: #cbd5e1; margin-bottom: 0.5rem; font-size: 0.9rem; }
+    .md-preview pre { background: #090b10; border: 1px solid var(--border); border-radius: 0.6rem; padding: 0.7rem; overflow-x: auto; font-family: 'JetBrains Mono', monospace; font-size: 0.78rem; color: #67e8f9; margin: 0.5rem 0; direction: ltr; text-align: left; }
+    .md-preview code { background: rgba(6, 182, 212, 0.14); color: #67e8f9; padding: 0.1rem 0.3rem; border-radius: 0.25rem; font-family: 'JetBrains Mono', monospace; font-size: 0.8rem; }
+  
+    .portal-3d {
+      background: linear-gradient(155deg, #161d2c, #0f1420);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.25s ease, box-shadow 0.25s ease;
+    }
+    .portal-3d:hover {
+      transform: perspective(700px) translateY(-5px) scale(1.015);
+      border-color: rgba(6, 182, 212, 0.5);
+      box-shadow: 0 16px 32px -12px rgba(6, 182, 212, 0.24);
+    }
+    .portal-3d:active {
+      transform: scale(0.97);
+    }
+    .portal-3d img {
+      transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .portal-3d:hover img {
+      transform: scale(1.07) translateY(-3px);
+    }
+
+  
+    /* Smooth Spring Animations & Modal Transitions */
+    @keyframes modalBackdropIn {
+      from { opacity: 0; }
+      to { opacity: 1; }
+    }
+    @keyframes modalPopIn {
+      0% { opacity: 0; transform: scale(0.92) translateY(14px); }
+      100% { opacity: 1; transform: scale(1) translateY(0); }
+    }
+    @keyframes viewSlideUp {
+      from { opacity: 0; transform: translateY(10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes popoverDrop {
+      from { opacity: 0; transform: translateY(-6px) scale(0.97); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    .modal-backdrop.is-open {
+      animation: modalBackdropIn 0.2s ease-out forwards;
+      backdrop-filter: blur(6px);
+    }
+    .modal-backdrop.is-open > .panel,
+    .modal-backdrop.is-open > .modal-card {
+      animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.36, 1) forwards;
+    }
+    .view-enter {
+      animation: viewSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .popover-anim {
+      animation: popoverDrop 0.2s cubic-bezier(0.16, 1, 0.36, 1) forwards;
+    }
+    .btn-spring {
+      transition: transform 0.16s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.18s ease, border-color 0.18s ease, box-shadow 0.18s ease;
+    }
+    .btn-spring:hover { transform: translateY(-1px); }
+    .btn-spring:active { transform: scale(0.96); }
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+
+  
+    /* 3-State Glowing Backlight Project Cards */
+    .proj-tile {
+      position: relative;
+      background: linear-gradient(155deg, #161d2c, #0e131e);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+      transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease;
+    }
+    .proj-tile:hover { transform: translateY(-4px) scale(1.015); }
+    .proj-tile.glow-orange {
+      border-color: rgba(249, 115, 22, 0.5);
+      box-shadow: 0 0 28px -6px rgba(249, 115, 22, 0.45), inset 0 1px 0 rgba(251, 146, 60, 0.25);
+    }
+    .proj-tile.glow-orange:hover {
+      box-shadow: 0 0 38px -4px rgba(249, 115, 22, 0.7);
+    }
+    .proj-tile.glow-yellow {
+      border-color: rgba(234, 179, 8, 0.55);
+      box-shadow: 0 0 28px -6px rgba(234, 179, 8, 0.45), inset 0 1px 0 rgba(250, 204, 21, 0.25);
+    }
+    .proj-tile.glow-yellow:hover {
+      box-shadow: 0 0 38px -4px rgba(234, 179, 8, 0.72);
+    }
+    .proj-tile.glow-green {
+      border-color: rgba(16, 185, 129, 0.55);
+      box-shadow: 0 0 28px -6px rgba(16, 185, 129, 0.45), inset 0 1px 0 rgba(52, 211, 153, 0.25);
+    }
+    .proj-tile.glow-green:hover {
+      box-shadow: 0 0 38px -4px rgba(16, 185, 129, 0.72);
+    }
+
+  </style>
+</head>
+<body class="min-h-screen flex flex-col pb-24">
+
+  <!-- Minimal App Header (No Browser Bar Feel) -->
+  <header class="panel sticky top-0 z-30 border-x-0 border-t-0">
+    <div class="max-w-7xl mx-auto px-4 sm:px-6 h-14 flex items-center justify-between gap-3">
+      <div class="flex items-center gap-2.5">
+        <button id="logoHomeBtn" type="button" title="العودة للبوابة الرئيسية" class="btn-spring flex items-center gap-2.5 text-right focus:outline-none">
+          <img src="/assets/logo.jpg" alt="ROMX" class="w-9 h-9 rounded-full object-cover border border-cyan-500/40 shrink-0" />
+          <span class="text-base font-extrabold text-white tracking-tight">ROMX Studio</span>
+        </button>
+        <button id="backToPortalBtn" type="button" class="hidden btn-spring text-[11px] px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-cyan-300 border border-slate-700 font-bold items-center gap-1"><i data-lucide="home" class="w-3 h-3"></i><span>البوابة الرئيسية</span></button>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button id="openBackupModalBtn" type="button" title="النسخ الاحتياطي وحماية البيانات" class="btn-spring px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 flex items-center gap-1.5">
+          <i data-lucide="shield-check" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">حفظ/نسخ</span>
+        </button>
+        <button id="openUpdateModalBtn" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-emerald-300 flex items-center gap-1.5 transition-colors">
+          <i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">تحديث</span>
+        </button>
+        <button id="openPhoneSettingsBtn" class="px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-cyan-300 flex items-center gap-1.5 transition-colors">
+          <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+          <span class="hidden sm:inline">تطبيق الهاتف</span>
+          <span class="sm:hidden">الهاتف</span>
+        </button>
+        <button id="openNewWizardBtn" class="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold flex items-center gap-1 transition-colors">
+          <i data-lucide="plus" class="w-4 h-4"></i>
+          <span>جديد</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <main id="mainContent" class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 py-5"></main>
+
+  <!-- Dynamic Track-Specific Bottom Navigation (Hidden on Main Portal) -->
+  <nav id="bottomNav" class="panel fixed bottom-3 left-1/2 -translate-x-1/2 z-40 rounded-2xl px-2 py-1.5 shadow-2xl hidden items-center gap-1 sm:gap-2"></nav>
+
+  <!-- Modal: Unified Phone App (IP + Built-in HTTPS Generator) -->
+  <div id="phoneSettingsModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="panel rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="smartphone" class="w-4 h-4 text-cyan-400"></i>
+          تطبيق الهاتف والربط
+        </h3>
+        <button id="closePhoneSettingsBtn" class="p-1 rounded-lg hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Option 1: Local IP -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2">
+        <div class="flex items-center justify-between text-xs">
+          <span class="text-slate-300 font-bold">1. الدخول عبر عنوان الشبكة (IP)</span>
+          <span class="text-emerald-400 font-mono font-bold" id="phonePortLabel">Port: 8000</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <input id="phoneLinkInput" type="text" readonly value="http://192.168.1.5:8000" dir="ltr" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-cyan-300" />
+          <button id="copyPhoneLinkBtn" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-white text-xs font-bold">نسخ</button>
+        </div>
+      </div>
+
+      <!-- Option 2: Generate HTTPS Link directly inside app -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <div class="text-xs text-slate-300 font-bold">2. توليد رابط HTTPS لتثبيت تطبيق الهاتف</div>
+        <a href="/api/mobile/apk-kit" class="btn-spring inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-xs font-extrabold text-white">تحميل حزمة APK للأندرويد (GitHub Cloud)</a>
+        <button id="generateHttpsBtn" type="button" class="w-full py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold transition-colors">
+          توليد رابط التثبيت (HTTPS)
+        </button>
+        <div id="httpsResultBox" class="hidden space-y-2">
+          <div class="flex items-center gap-2">
+            <input id="httpsUrlInput" type="text" readonly dir="ltr" class="flex-1 bg-slate-900 border border-emerald-500/40 rounded-lg px-3 py-1.5 text-xs font-mono text-emerald-300" />
+            <button id="copyHttpsBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-bold">نسخ</button>
+          </div>
+          <p class="text-[11px] text-emerald-400">افتح هذا الرابط من Chrome على هاتفك واضغط «تثبيت» بشعار ROMX.</p>
+        </div>
+        <p id="httpsStatusText" class="text-[11px] text-slate-400 hidden"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Remote Download to PC -->
+  <div id="remoteDlModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="panel rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="download-cloud" class="w-4 h-4 text-cyan-400"></i>
+          تحميل روم مباشرة إلى مجلد الكمبيوتر
+        </h3>
+        <button id="closeRemoteDlBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="remoteDlForm" class="space-y-3">
+        <input id="remoteUrlInput" type="url" required dir="ltr" placeholder="https://example.com/rom.zip" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+        <select id="remoteTargetSelect" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+          <option value="inbox">صندوق الوارد (_Inbox_Downloads)</option>
+          <option value="device:Oppo_A11k">هاتف: Oppo A11k</option>
+          <option value="device:Realme_9i">هاتف: Realme 9i</option>
+          <option value="device:Redmi_Note_12_Pro_5G">هاتف: Redmi Note 12 Pro 5G</option>
+        </select>
+        <button type="submit" class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs">ابدأ التحميل على الكمبيوتر</button>
+      </form>
+      <div id="remoteTasksBox" class="space-y-2 max-h-40 overflow-y-auto text-xs"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Track-Aware New Wizard -->
+  <div id="newWizardModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="plus-circle" class="w-4 h-4 text-cyan-400"></i>
+          <span>إضافة مشروع أو عنصر جديد</span>
+        </h3>
+        <button id="closeWizardBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
+        <button type="button" data-wtrack="rom" class="wtrack-btn p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1"><i data-lucide="smartphone" class="w-4 h-4"></i><span>رومات وهواتف</span></button>
+        <button type="button" data-wtrack="android" class="wtrack-btn p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1"><i data-lucide="package" class="w-4 h-4"></i><span>تطبيق أندرويد</span></button>
+        <button type="button" data-wtrack="windows" class="wtrack-btn p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1"><i data-lucide="monitor" class="w-4 h-4"></i><span>تطبيق ويندوز</span></button>
+        <button type="button" data-wtrack="code" class="wtrack-btn p-2.5 rounded-xl border text-[11px] font-bold flex flex-col items-center gap-1"><i data-lucide="code-2" class="w-4 h-4"></i><span>برمجة وويب</span></button>
+      </div>
+      <form id="wizardForm" class="space-y-3"></form>
+    </div>
+  </div>
+
+  <!-- Modal: New MD File -->
+  <div id="newMdModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="panel rounded-2xl w-full max-w-sm p-5 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-sm font-bold text-white">ملف Markdown جديد</h3>
+        <button id="closeMdModalBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <form id="newMdForm" class="space-y-3">
+        <input id="newMdFilename" type="text" required placeholder="notes.md" dir="ltr" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-cyan-500" />
+        <button type="submit" class="w-full py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-extrabold">إنشاء</button>
+      </form>
+    </div>
+  </div>
+
+  <div id="toastContainer" class="fixed top-16 left-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+  <script>
+
+    const TRACKS = [
+      { id: 'rom', title: 'مشاريع Custom ROM والهواتف', sub: 'الرومات، الهواتف، GSI، وبوابة النشر', img: '/assets/track_rom.jpg', badge: 'text-cyan-300 border-cyan-500/30 bg-cyan-500/10' },
+      { id: 'code', title: 'مشاريع البرمجة والويب', sub: 'بايثون، HTML، سكريبتات، وهذا التطبيق', img: '/assets/track_code.jpg', badge: 'text-sky-300 border-sky-500/30 bg-sky-500/10' },
+      { id: 'android', title: 'تطبيقات أندرويد', sub: 'مشاريع تطبيقات الهاتف APK', img: '/assets/track_android.jpg', badge: 'text-emerald-300 border-emerald-500/30 bg-emerald-500/10' },
+      { id: 'windows', title: 'تطبيقات ويندوز', sub: 'برامج سطح المكتب للويندوز EXE', img: '/assets/track_windows.jpg', badge: 'text-blue-300 border-blue-500/30 bg-blue-500/10' },
+    ];
+
+    const STORAGE_KEY = 'romforge_v2_state';
+    const FALLBACK_IMG = '/assets/fallback.jpg';
+
+    function makeChecklist(doneIds = []) {
+      const stages = [
+        { id: 'boot', title: 'Boot / Kernel', desc: 'الإقلاع الأولي والتعرف على الكيرنل' },
+        { id: 'bootanim', title: 'Boot Animation', desc: 'الوصول إلى شعار التشغيل والأنيميشن' },
+        { id: 'systemui', title: 'System UI', desc: 'الإقلاع الكامل والوصول للواجهة الرئيسية' },
+        { id: 'ril', title: 'RIL & Network', desc: 'الشبكة، الشريحة، الواي فاي، البلوتوث' },
+        { id: 'hardware', title: 'Hardware & Sensors', desc: 'الصوت، الكاميرا، الشحن، المستشعرات' },
+        { id: 'zip', title: 'تجميع وضغط ZIP', desc: 'التجميع النهائي وضغط ملف الروم للتثبيت' },
+      ];
+      return stages.map(s => ({ ...s, done: doneIds.includes(s.id) }));
+    }
+
+    const INITIAL_DATA = {
+      storageHuman: '0 B', storageAnalysis: { total_human: '0 B', rom_files_count: 0, md_files_count: 0, rom_files: [] },
+      devices: [
+        {
+          id: 'oppo_a11k',
+          name: 'Oppo A11k',
+          codename: 'CPH2071',
+          chipset: 'MediaTek Helio P35 (MT6765)',
+          owned: true,
+          image: 'https://wmw-eshop-prod.s3.amazonaws.com/images/products/1751/larges/oppo_A11k_Flowing_Silver.jpg?1594459026',
+          note: 'الجهاز الرئيسي قيد التطوير حالياً'
+        },
+        {
+          id: 'realme_9i',
+          name: 'Realme 9i',
+          codename: 'RMX3491',
+          chipset: 'Snapdragon 680 4G',
+          owned: false,
+          image: 'https://d1rlzxa98cyc61.cloudfront.net/catalog/product/1/8/183156_2020.jpg?auto=webp&format=pjpg&width=640',
+          note: 'مضاف للقائمة (بانتظار توفر الجهاز)'
+        },
+        {
+          id: 'redmi_note_12_pro_5g',
+          name: 'Redmi Note 12 Pro 5G',
+          codename: 'ruby',
+          chipset: 'MediaTek Dimensity 1080',
+          owned: false,
+          image: 'https://i02.appmifile.com/859_operatorx_operatorx_opx/06/08/2024/318bdfdf898def1dd06f83a039ce4470.png',
+          note: 'هاتفك الشخصي (مجهز للمشاريع القادمة)'
+        }
+      ],
+      projects: [
+        {
+          id: 'proj_oneui_41_m32',
+          romCategory: 'port',
+          image: 'https://img.global.news.samsung.com/be_fr/wp-content/uploads/2021/11/One-UI4_main1F-1000x529.jpg',
+          track: 'rom',
+          deviceId: 'oppo_a11k',
+          name: 'One UI 4.1 Port',
+          sourceDevice: 'مأخوذة من Samsung Galaxy M32',
+          androidVersion: 'Android 12',
+          status: 'in_progress', // 'in_progress' | 'completed'
+          sizeGb: 4.85,
+          summaryNote: 'تم التشغيل بنجاح! بقي فقط تجميع الملفات وضغطها في ملف ZIP.',
+          checklist: makeChecklist(['boot', 'bootanim', 'systemui', 'ril', 'hardware']),
+          mdFiles: [
+            {
+              name: 'v1.md',
+              content: '# One UI 4.1 Port — Oppo A11k\n\n## المصدر\n- مأخوذ من نظام **Samsung Galaxy M32**.\n\n## الحالة الحالية\n- تم الإقلاع والوصول للواجهة وتشغيل الخدمات بنجاح.\n- **المتبقي:** التجميع النهائي وضغط الروم إلى ملف `.zip` قابل للتثبيت.'
+            },
+            {
+              name: 'v2.md',
+              content: '# ملاحظات وبرومبتات الذكاء الاصطناعي\n\nاكتب هنا أي تعديلات أو أوامر ساعدك فيها الذكاء الاصطناعي أثناء بورت One UI 4.1.'
+            }
+          ]
+        },
+        {
+          id: 'proj_romx_studio',
+          image: '/icon-512.png',
+          track: 'code',
+          deviceId: '',
+          name: 'ROMX Studio (هذا التطبيق)',
+          sourceDevice: 'Python FastAPI + HTML + PyWebView',
+          androidVersion: 'v3.0',
+          status: 'in_progress',
+          sizeGb: 0,
+          summaryNote: 'تطوير منصة ROMX لإدارة الرومات والتطبيقات مع التحديث التلقائي.',
+          checklist: [
+            { id: 'ui', title: 'واجهة 3D والتبويبات', desc: 'بناء الواجهة الخفيفة والأيقونات', done: true },
+            { id: 'exe', title: 'تطبيق الويندوز EXE', desc: 'تشغيل نافذة سطح المكتب الكاملة', done: true },
+            { id: 'pwa', title: 'تطبيق الهاتف PWA', desc: 'التثبيت على الهاتف عبر HTTPS', done: true },
+            { id: 'ai', title: 'ربط 4 حسابات جيميناي', desc: 'إضافة مفاتيح API والتبديل التلقائي', done: false },
+          ],
+          mdFiles: [
+            { name: 'v1.md', content: '# خطة تطوير ROMX Studio\n\n- [x] واجهة التوجهات الأربعة 3D\n- [x] التحديث التلقائي من GitHub / ZIP\n- [ ] دمج مفاتيح جيميناي الأربعة' },
+            { name: 'ai_prompts.md', content: '# برومبتات تطوير التطبيق\n\nسجّل هنا كل تعديلات وملاحظات البناء.' }
+          ]
+        }
+      ]
+    };
+
+    let state = {
+      data: loadData(),
+      activeTab: 'home', // 'home' | 'projects' | 'devices'
+      selectedDeviceId: null,
+      selectedProjectId: null,
+      selectedMdName: null,
+      searchOpen: false,
+      searchQuery: '',
+      selectedTrack: null, // null = Main Portal (no bottom tabs)
+      activeTrack: 'all',
+      romSubCategory: 'all',
+      wizardType: 'project',
+      mdTimeFilter: 'all', // 'all' | 'today' | 'week' | 'month'
+      mdSortOrder: 'newest', // 'newest' | 'oldest' | 'name'
+      allMdQuery: '',
+      mdViewerMode: 'read' // 'read' | 'edit'
+    };
+
+    const ONE_UI_IMG = 'https://img.global.news.samsung.com/be_fr/wp-content/uploads/2021/11/One-UI4_main1F-1000x529.jpg';
+    function normalizeDataTimestamps(d) {
+      const now = Date.now();
+      (d.projects || []).forEach((p, pIdx) => {
+        if (p.id === 'proj_oneui_41_m32') {
+          if (!p.image || p.image.includes('oneui4-kv-mo')) p.image = ONE_UI_IMG;
+          if (!p.romCategory) p.romCategory = 'port';
+        }
+        if (p.id === 'proj_romx_studio') {
+          p.image = '/icon-512.png';
+        }
+        (p.mdFiles || []).forEach((f, fIdx) => {
+          if (!f.updatedAt) {
+            f.updatedAt = now - ((pIdx * 3 + fIdx) * 3600 * 1000);
+          }
+        });
+      });
+      return d;
+    }
+
+    function loadData() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) return normalizeDataTimestamps(JSON.parse(raw));
+      } catch (e) {}
+      return normalizeDataTimestamps(JSON.parse(JSON.stringify(INITIAL_DATA)));
+    }
+
+    function openModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.remove('hidden');
+      el.classList.add('flex', 'modal-backdrop', 'is-open');
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      if (!el) return;
+      el.classList.add('hidden');
+      el.classList.remove('flex', 'is-open');
+    }
+
+    function formatRelativeTime(ts) {
+      if (!ts) return 'غير محدد';
+      const diff = Date.now() - ts;
+      const mins = Math.floor(diff / 60000);
+      if (mins < 1) return 'الآن';
+      if (mins < 60) return `منذ ${mins} د`;
+      const hrs = Math.floor(mins / 60);
+      if (hrs < 24) return `منذ ${hrs} س`;
+      const days = Math.floor(hrs / 24);
+      if (days === 1) return 'أمس';
+      if (days < 7) return `منذ ${days} أيام`;
+      return new Date(ts).toLocaleDateString('ar-DZ', { month: 'short', day: 'numeric' });
+    }
+
+    function filterAndSortMdList(items, timeFilter, sortOrder) {
+      const now = Date.now();
+      const startOfToday = new Date();
+      startOfToday.setHours(0, 0, 0, 0);
+      const filtered = items.filter(item => {
+        const ts = item.updatedAt || 0;
+        if (timeFilter === 'today') return ts >= startOfToday.getTime();
+        if (timeFilter === 'week') return (now - ts) <= 7 * 86400000;
+        if (timeFilter === 'month') return (now - ts) <= 30 * 86400000;
+        return true;
+      });
+      filtered.sort((a, b) => {
+        if (sortOrder === 'oldest') return (a.updatedAt || 0) - (b.updatedAt || 0);
+        if (sortOrder === 'name') return String(a.name).localeCompare(String(b.name), 'ar');
+        return (b.updatedAt || 0) - (a.updatedAt || 0);
+      });
+      return filtered;
+    }
+
+    let _syncTimer = null;
+    function saveData() {
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+      clearTimeout(_syncTimer);
+      _syncTimer = setTimeout(async () => {
+        const h = window.location.hostname;
+        if (h === '127.0.0.1' || h === 'localhost' || /^192\.168\.|^10\./.test(h)) {
+          try {
+            await fetch('/api/state', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify(state.data)
+            });
+          } catch (e) {}
+        }
+      }, 450);
+    }
+
+    function escapeHtml(s) {
+      return String(s || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    function showToast(msg) {
+      const c = document.getElementById('toastContainer');
+      const d = document.createElement('div');
+      d.className = 'px-4 py-2 rounded-xl bg-slate-900 border border-cyan-500/40 text-cyan-200 text-xs font-bold shadow-xl pointer-events-auto';
+      d.textContent = msg;
+      c.appendChild(d);
+      setTimeout(() => d.remove(), 2400);
+    }
+
+    function copyText(text, msg) {
+      if (navigator.clipboard?.writeText) {
+        navigator.clipboard.writeText(text).then(() => showToast(msg)).catch(() => fallbackCopy(text, msg));
+      } else {
+        fallbackCopy(text, msg);
+      }
+    }
+
+    function fallbackCopy(text, msg) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      try { document.execCommand('copy'); showToast(msg); } catch (e) {}
+      ta.remove();
+    }
+
+    function getProgress(checklist) {
+      if (!checklist?.length) return 0;
+      return Math.round((checklist.filter(i => i.done).length / checklist.length) * 100);
+    }
+
+    function renderSimpleMarkdown(md) {
+      let html = escapeHtml(md || '');
+      html = html.replace(/```([\w]*)\n([\s\S]*?)```/g, (_, __, code) => `<pre><code>${code.trim()}</code></pre>`);
+      html = html.replace(/`([^`]+)`/g, '<code>$1</code>');
+      html = html.replace(/^## (.*)$/gm, '<h2>$1</h2>');
+      html = html.replace(/^# (.*)$/gm, '<h1>$1</h1>');
+      html = html.replace(/\*\*([^*]+)\*\*/g, '<strong class="text-white">$1</strong>');
+      html = html.replace(/^- (.*)$/gm, '<li>$1</li>');
+      html = html.replace(/(<li>.*<\/li>\n?)+/g, m => `<ul>${m}</ul>`);
+      return html.split(/\n{2,}/).map(b => (b.startsWith('<h') || b.startsWith('<ul') || b.startsWith('<pre')) ? b : `<p>${b.replace(/\n/g, '<br/>')}</p>`).join('');
+    }
+
+    // ==========================================
+    // Render Views
+    // ==========================================
+    const TRACK_TABS = {
+      rom: [
+        { id: 'home', label: 'نظرة عامة', icon: 'layout-dashboard' },
+        { id: 'projects', label: 'المشاريع', icon: 'folder-kanban' },
+        { id: 'devices', label: 'الأجهزة', icon: 'smartphone' },
+      ],
+      android: [
+        { id: 'home', label: 'نظرة عامة', icon: 'layout-dashboard' },
+        { id: 'projects', label: 'التطبيقات والمشاريع', icon: 'folder-kanban' },
+        { id: 'devices', label: 'حزم APK', icon: 'package' },
+      ],
+      windows: [
+        { id: 'home', label: 'نظرة عامة', icon: 'layout-dashboard' },
+        { id: 'projects', label: 'البرامج والمشاريع', icon: 'folder-kanban' },
+        { id: 'devices', label: 'ملفات EXE', icon: 'monitor' },
+      ],
+      code: [
+        { id: 'home', label: 'نظرة عامة', icon: 'layout-dashboard' },
+        { id: 'projects', label: 'المشاريع', icon: 'folder-kanban' },
+        { id: 'devices', label: 'السكريبتات والويب', icon: 'terminal' },
+      ],
+    };
+
+    function render() {
+      const bNav = document.getElementById('bottomNav');
+      const portalBtn = document.getElementById('backToPortalBtn');
+
+      if (!state.selectedTrack && !state.selectedProjectId && !state.selectedDeviceId) {
+        bNav.classList.add('hidden');
+        bNav.classList.remove('flex');
+        portalBtn.classList.add('hidden');
+        portalBtn.classList.remove('inline-flex');
+      } else {
+        const tabs = TRACK_TABS[state.selectedTrack || 'rom'] || TRACK_TABS.rom;
+        bNav.classList.remove('hidden');
+        bNav.classList.add('flex');
+        portalBtn.classList.remove('hidden');
+        portalBtn.classList.add('inline-flex');
+        bNav.innerHTML = `<button id="bottomPortalBtn" type="button" class="px-3.5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 text-cyan-300 hover:bg-slate-800 transition-colors"><i data-lucide="home" class="w-4 h-4"></i><span>الرئيسية</span></button>` + tabs.map(t => {
+          const active = state.activeTab === t.id && !state.selectedProjectId && !state.selectedDeviceId;
+          return `<button data-tab="${t.id}" class="bottom-tab px-4 sm:px-5 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-2 transition-colors ${active ? 'bg-cyan-500 text-slate-950 font-extrabold' : 'text-slate-400 hover:text-white'}"><i data-lucide="${t.icon}" class="w-4 h-4"></i><span>${t.label}</span></button>`;
+        }).join('');
+        document.getElementById('bottomPortalBtn')?.addEventListener('click', () => {
+          state.selectedTrack = null;
+          state.selectedDeviceId = null;
+          state.selectedProjectId = null;
+          render();
+        });
+        bNav.querySelectorAll('.bottom-tab').forEach(btn => btn.addEventListener('click', () => {
+          state.activeTab = btn.dataset.tab;
+          state.selectedDeviceId = null;
+          state.selectedProjectId = null;
+          render();
+        }));
+      }
+
+      const main = document.getElementById('mainContent');
+      main.classList.remove('view-enter');
+      void main.offsetWidth;
+      main.classList.add('view-enter');
+      if (state.selectedProjectId) {
+        main.innerHTML = renderProjectDetail(state.selectedProjectId);
+      } else if (state.selectedDeviceId) {
+        main.innerHTML = renderDeviceDetail(state.selectedDeviceId);
+      } else if (!state.selectedTrack) {
+        main.innerHTML = renderHome();
+      } else if (state.activeTab === 'home') {
+        main.innerHTML = renderTrackHome(state.selectedTrack);
+      } else if (state.activeTab === 'projects') {
+        main.innerHTML = renderProjectsTab();
+      } else {
+        main.innerHTML = state.selectedTrack === 'rom' ? renderDevicesTab() : renderTrackResourcesTab(state.selectedTrack);
+      }
+
+      if (window.lucide) lucide.createIcons();
+      attachDynamicHandlers();
+    }
+
+    const ROM_SUBCATS = [
+      {
+        id: 'port',
+        title: 'بورت من هواتف أخرى',
+        sub: 'نقل واجهات وأنظمة مثل One UI وHyperOS',
+        img: 'https://images.samsung.com/is/image/samsung/assets/n_africa/202602/one-ui/oneui_kv_09_mo_720x820.jpg',
+        accent: 'border-cyan-500/40 text-cyan-300'
+      },
+      {
+        id: 'gsi',
+        title: 'رومات GSI العامة',
+        sub: 'تثبيت وتعديل أنظمة Generic System Image',
+        img: 'https://droidwin.com/wp-content/uploads/2025/12/eos-gsi-rom.webp',
+        accent: 'border-violet-500/40 text-violet-300'
+      },
+      {
+        id: 'emulator',
+        title: 'إميولاتور (محاكي الهواتف)',
+        sub: 'تشغيل واختبار أنظمة الهواتف القديمة والرومات',
+        img: 'https://developer.android.com/static/studio/images/debug/screenshot-emulator_2x.png',
+        accent: 'border-emerald-500/40 text-emerald-300'
+      }
+    ];
+
+    function renderTrackHome(trackId) {
+      const tr = TRACKS.find(t => t.id === trackId) || TRACKS[0];
+      let projs = state.data.projects.filter(p => (p.track || 'rom') === trackId);
+      const inProg = projs.filter(p => p.status !== 'completed');
+      const done = projs.filter(p => p.status === 'completed');
+
+      if (trackId === 'rom' && state.romSubCategory !== 'all') {
+        projs = projs.filter(p => (p.romCategory || 'port') === state.romSubCategory);
+      }
+
+      const romSubcatsHtml = trackId === 'rom' ? `
+        <div class="space-y-3">
+          <div class="flex items-center justify-between">
+            <h3 class="text-sm font-extrabold text-white">أقسام مشاريع Custom ROM</h3>
+            ${state.romSubCategory !== 'all' ? '<button type="button" data-rom-cat="all" class="text-xs font-bold text-cyan-400 hover:text-cyan-300">عرض الكل</button>' : ''}
+          </div>
+          <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            ${ROM_SUBCATS.map(sc => {
+              const active = state.romSubCategory === sc.id;
+              const cnt = state.data.projects.filter(p => (p.track || 'rom') === 'rom' && (p.romCategory || 'port') === sc.id).length;
+              return `
+                <button type="button" data-rom-cat="${sc.id}" class="portal-3d rounded-2xl p-3.5 text-right flex items-center gap-3.5 ${active ? 'ring-2 ring-cyan-400 border-cyan-400' : ''}">
+                  <div class="w-16 h-16 rounded-xl overflow-hidden bg-[#090d14] border border-slate-800 shrink-0">
+                    <img src="${sc.img}" onerror="this.src='${FALLBACK_IMG}'" alt="${escapeHtml(sc.title)}" class="w-full h-full object-cover" />
+                  </div>
+                  <div class="min-w-0 flex-1 space-y-1">
+                    <div class="flex items-center justify-between gap-2">
+                      <span class="text-xs sm:text-sm font-extrabold text-white truncate">${escapeHtml(sc.title)}</span>
+                      <span class="px-2 py-0.5 rounded-md text-[10px] font-bold bg-slate-900 border ${sc.accent}">${cnt}</span>
+                    </div>
+                    <p class="text-[11px] text-slate-400 line-clamp-2">${escapeHtml(sc.sub)}</p>
+                  </div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      ` : '';
+
+      return `
+        <div class="space-y-6 max-w-6xl mx-auto">
+          <div class="panel rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+            <div class="flex items-center gap-4">
+              <img src="${tr.img}" class="w-16 h-16 rounded-2xl object-cover border border-slate-700 shrink-0" />
+              <div>
+                <h2 class="text-xl font-extrabold text-white">${escapeHtml(tr.title)}</h2>
+                <p class="text-xs text-slate-400 mt-0.5">${escapeHtml(tr.sub)}</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <button type="button" data-open-track-gemini="${tr.id}" class="btn-spring px-3.5 py-2.5 rounded-xl bg-gradient-to-l from-violet-600 to-cyan-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-violet-500/15">
+                <i data-lucide="sparkles" class="w-4 h-4"></i>
+                <span>إكمال في Gemini</span>
+              </button>
+              <div class="flex gap-2 text-center">
+                <div class="bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800"><div class="text-[10px] text-slate-400">قيد التطوير</div><div class="text-base font-extrabold text-amber-300">${inProg.length}</div></div>
+                <div class="bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800"><div class="text-[10px] text-slate-400">مكتمل</div><div class="text-base font-extrabold text-emerald-300">${done.length}</div></div>
+              </div>
+            </div>
+          </div>
+
+          ${romSubcatsHtml}
+
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            ${projs.map(p => renderProjectCard(p)).join('') || '<div class="panel rounded-2xl p-8 text-center text-xs text-slate-500 col-span-full">لا توجد مشاريع في هذا القسم بعد — اضغط «+ جديد» لإضافة أول مشروع.</div>'}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderTrackResourcesTab(trackId) {
+      const tr = TRACKS.find(t => t.id === trackId) || TRACKS[0];
+      return `
+        <div class="panel rounded-2xl p-8 text-center space-y-2">
+          <h3 class="text-base font-extrabold text-white">مكتبة مخرجات ${escapeHtml(tr.title)}</h3>
+          <p class="text-xs text-slate-400">تظهر هنا حزم البناء النهائية (${trackId === 'android' ? 'APK' : trackId === 'windows' ? 'EXE' : 'Scripts'}) عند إكمال المشاريع.</p>
+        </div>
+      `;
+    }
+
+    function renderHome() {
+      const q = state.searchQuery.trim().toLowerCase();
+      const inProgress = state.data.projects.filter(p => p.status === 'in_progress');
+      const totalMd = state.data.projects.reduce((acc, p) => acc + (p.mdFiles?.length || 0), 0);
+
+      return `
+        <div class="space-y-6 max-w-6xl mx-auto pt-1">
+          <!-- Top Bar: Search + Gemini + MD Hub + Compact Numbers -->
+          <div class="flex flex-wrap items-center justify-between gap-3 relative">
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <div class="relative">
+                <div id="searchShell" class="search-shell ${state.searchOpen ? 'open' : ''}">
+                  <button id="toggleSearchBtn" type="button" title="بحث" class="w-11 h-11 flex items-center justify-center text-cyan-400 shrink-0 hover:text-cyan-300">
+                    <i data-lucide="search" class="w-5 h-5"></i>
+                  </button>
+                  <input id="homeSearchInput" type="text" value="${escapeHtml(state.searchQuery)}" placeholder="ابحث في المشاريع وملفات MD..." class="bg-transparent text-xs sm:text-sm text-white placeholder-slate-500 focus:outline-none" />
+                </div>
+                <div id="homeSearchResults" class="${state.searchOpen && q ? '' : 'hidden'} absolute top-12 right-0 w-80 sm:w-96 panel rounded-2xl p-2 shadow-2xl z-40 popover-anim max-h-72 overflow-y-auto space-y-1"></div>
+              </div>
+              <button id="openVoiceBridgeBtn" type="button" title="مايك الهاتف إلى الكمبيوتر" class="btn-spring w-11 h-11 rounded-full bg-[#171d2b] border border-emerald-500/45 hover:border-emerald-400 text-emerald-300 flex items-center justify-center shrink-0"><i data-lucide="mic" class="w-5 h-5"></i></button>
+              <button id="openAllMdBtn" type="button" title="مركز ملفات MD" class="btn-spring h-11 px-3.5 rounded-full bg-[#171d2b] border border-slate-700 hover:border-cyan-500/50 text-xs font-bold text-slate-200 flex items-center gap-2">
+                <i data-lucide="file-text" class="w-4 h-4 text-cyan-400"></i>
+                <span>ملفات MD (${totalMd})</span>
+              </button>
+              <button id="openRemoteDlBtn" type="button" title="تحميل رابط للكمبيوتر" class="btn-spring h-11 px-3.5 rounded-full bg-[#171d2b] border border-slate-700 hover:border-cyan-500/50 text-xs font-bold text-slate-200 flex items-center gap-2">
+                <i data-lucide="download-cloud" class="w-4 h-4 text-cyan-400"></i>
+                <span class="hidden sm:inline">تحميل رابط</span>
+              </button>
+            </div>
+
+            <!-- Compact Symmetrical KPI Numbers -->
+            <div class="flex items-center gap-2.5 flex-wrap">
+              <div class="panel rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs">
+                <span class="text-slate-400">الأجهزة:</span>
+                <span class="font-extrabold text-white">${state.data.devices.length}</span>
+              </div>
+              <div class="panel rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs">
+                <span class="text-slate-400">قيد التطوير:</span>
+                <span class="font-extrabold text-amber-300">${inProgress.length}</span>
+              </div>
+              <button id="openStorageModalBtn" type="button" class="panel rounded-xl px-3.5 py-2 flex items-center gap-2 text-xs hover:border-violet-500/50 transition-colors">
+                <span class="text-slate-400">الحجم:</span>
+                <span class="font-extrabold text-violet-300" dir="ltr">${escapeHtml(state.data.storageHuman || '0 B')}</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Direction Question + 4 3D Animated Cards -->
+          <div class="space-y-3">
+            <h2 class="text-lg sm:text-xl font-extrabold text-white">ما التوجه اليوم؟ اختر مساحة العمل</h2>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              ${TRACKS.map(t => {
+                const count = state.data.projects.filter(p => (p.track || 'rom') === t.id).length;
+                return `
+                  <button type="button" data-enter-track="${t.id}" class="portal-3d rounded-2xl p-4 text-right flex flex-col justify-between gap-3">
+                    <div class="aspect-square w-full rounded-xl overflow-hidden bg-[#0b0e14] border border-slate-800/80">
+                      <img src="${t.img}" alt="${escapeHtml(t.title)}" class="w-full h-full object-cover" />
+                    </div>
+                    <div class="space-y-1">
+                      <div class="flex items-center justify-between gap-2">
+                        <h3 class="text-sm font-extrabold text-white">${escapeHtml(t.title)}</h3>
+                        <span class="px-2 py-0.5 rounded-md text-[10px] font-bold border ${t.badge}">${count}</span>
+                      </div>
+                      <p class="text-[11px] text-slate-400 leading-snug">${escapeHtml(t.sub)}</p>
+                    </div>
+                  </button>
+                `;
+              }).join('')}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function getProjectGlowMeta(status) {
+      if (status === 'completed') return { cls: 'glow-green', label: 'مستقر ويعمل', pill: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/40', bar: 'bg-emerald-400' };
+      if (status === 'beta') return { cls: 'glow-yellow', label: 'أُصدر (قيد التحسين)', pill: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40', bar: 'bg-yellow-400' };
+      return { cls: 'glow-orange', label: 'تحت التطوير', pill: 'bg-orange-500/20 text-orange-300 border-orange-500/40', bar: 'bg-orange-400' };
+    }
+
+    function getProjectThumb(p, dev) {
+      if (p.image) return p.image;
+      if (dev?.image) return dev.image;
+      const tr = TRACKS.find(t => t.id === (p.track || 'rom'));
+      return tr?.img || FALLBACK_IMG;
+    }
+
+    function renderProjectCard(p) {
+      const dev = state.data.devices.find(d => d.id === p.deviceId);
+      const pct = getProgress(p.checklist);
+      const gm = getProjectGlowMeta(p.status);
+      const thumb = getProjectThumb(p, dev);
+      return `
+        <div data-open-project="${p.id}" class="proj-tile ${gm.cls} rounded-2xl p-3.5 cursor-pointer flex flex-col justify-between gap-3 group">
+          <div class="relative aspect-square w-full rounded-xl overflow-hidden bg-[#090d14] border border-slate-800/80">
+            <img src="${thumb}" onerror="this.src='${FALLBACK_IMG}'" alt="${escapeHtml(p.name)}" class="w-full h-full object-contain p-1.5 transition-transform duration-300 group-hover:scale-105" />
+            <span class="absolute top-2 right-2 px-2 py-0.5 rounded-lg text-[10px] font-extrabold border backdrop-blur-md ${gm.pill}">${gm.label}</span>
+            <button type="button" data-delete-project="${p.id}" title="حذف المشروع" class="absolute top-2 left-2 w-7 h-7 rounded-lg bg-slate-950/80 hover:bg-rose-600 text-slate-300 hover:text-white flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
+          <div class="space-y-1.5">
+            <div class="flex items-center justify-between gap-2">
+              <h4 class="text-sm font-extrabold text-white truncate">${escapeHtml(p.name)}</h4>
+              <span class="text-xs font-extrabold text-cyan-300 shrink-0">${pct}%</span>
+            </div>
+            <p class="text-[11px] text-slate-400 truncate">${escapeHtml(dev?.name || p.sourceDevice || '')}</p>
+            <div class="h-1.5 rounded-full bg-slate-900 overflow-hidden">
+              <div class="h-full rounded-full ${gm.bar} transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderProjectsTab() {
+      const activeT = state.activeTrack || 'all';
+      const filtered = activeT === 'all' ? state.data.projects : state.data.projects.filter(p => (p.track || 'rom') === activeT);
+      const inProgress = filtered.filter(p => p.status !== 'completed');
+      const completed = filtered.filter(p => p.status === 'completed');
+      return `
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <h2 class="text-xl font-extrabold text-white">المشاريع وملفات MD</h2>
+            <div class="flex items-center gap-1.5 flex-wrap">
+              <button data-filter-track="all" class="px-3 py-1.5 rounded-xl text-xs font-bold ${activeT === 'all' ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">الكل</button>
+              ${TRACKS.map(t => `<button data-filter-track="${t.id}" class="px-3 py-1.5 rounded-xl text-xs font-bold ${activeT === t.id ? 'bg-cyan-500 text-slate-950' : 'bg-slate-800 text-slate-300'}">${escapeHtml(t.title.split(' ')[1] || t.title)}</button>`).join('')}
+            </div>
+          </div>
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold text-amber-300">قيد التطوير (${inProgress.length})</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              ${inProgress.map(p => renderProjectCard(p)).join('') || '<p class="text-xs text-slate-500">لا توجد مشاريع في هذا القسم بعد.</p>'}
+            </div>
+          </div>
+          <div class="space-y-3">
+            <h3 class="text-sm font-bold text-emerald-300">مكتملة (${completed.length})</h3>
+            <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+              ${completed.map(p => renderProjectCard(p)).join('') || '<p class="text-xs text-slate-500">لا توجد مشاريع مكتملة بعد.</p>'}
+            </div>
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDevicesTab() {
+      return `
+        <div class="space-y-5">
+          <div>
+            <h2 class="text-xl font-extrabold text-white">الأجهزة</h2>
+            <p class="text-xs text-slate-400 mt-0.5">الأجهزة المضافة في ورشتك — اضغط على أي جهاز لعرض مشاريعه</p>
+          </div>
+          <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-4">
+            ${state.data.devices.map(d => {
+              const count = state.data.projects.filter(p => p.deviceId === d.id).length;
+              return `
+                <div data-open-device="${d.id}" class="card-item rounded-2xl overflow-hidden cursor-pointer flex flex-col">
+                  <div class="h-28 bg-white/95 flex items-center justify-center p-2.5 relative">
+                    <img src="${d.image}" onerror="this.src='${FALLBACK_IMG}'" alt="${escapeHtml(d.name)}" class="max-h-full object-contain" />
+                    <span class="absolute top-3 left-3 px-2 py-0.5 rounded-md bg-slate-900/90 text-cyan-300 text-[11px] font-mono">${escapeHtml(d.codename)}</span>
+                    ${d.owned ? '<span class="absolute top-3 right-3 px-2 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">متوفر لديك</span>' : ''}
+                  </div>
+                  <div class="p-4 space-y-1.5">
+                    <h3 class="text-base font-extrabold text-white">${escapeHtml(d.name)}</h3>
+                    <p class="text-xs text-slate-400">${escapeHtml(d.chipset)}</p>
+                    <div class="pt-2 flex items-center justify-between text-xs border-t border-slate-800">
+                      <span class="text-slate-400">${count} مشاريع</span>
+                      <span class="text-cyan-400 font-bold">فتح</span>
+                    </div>
+                  </div>
+                </div>
+              `;
+            }).join('')}
+          </div>
+        </div>
+      `;
+    }
+
+    function renderDeviceDetail(deviceId) {
+      const dev = state.data.devices.find(d => d.id === deviceId);
+      if (!dev) { state.selectedDeviceId = null; return renderDevicesTab(); }
+      const projs = state.data.projects.filter(p => p.deviceId === dev.id);
+      return `
+        <div class="space-y-5">
+          <button id="backDeviceBtn" class="inline-flex items-center gap-1.5 text-xs font-bold text-slate-400 hover:text-cyan-300">
+            <i data-lucide="arrow-right" class="w-4 h-4"></i> العودة
+          </button>
+          <div class="panel rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-5">
+            <img src="${dev.image}" onerror="this.src='${FALLBACK_IMG}'" alt="${escapeHtml(dev.name)}" class="w-28 h-28 rounded-2xl object-contain bg-white/95 p-2 shrink-0" />
+            <div class="flex-1 text-center sm:text-right space-y-1.5">
+              <h2 class="text-2xl font-extrabold text-white">${escapeHtml(dev.name)} <span class="text-sm font-mono text-cyan-400">(${escapeHtml(dev.codename)})</span></h2>
+              <p class="text-xs text-slate-300">${escapeHtml(dev.chipset)}</p>
+              <p class="text-xs text-slate-400">${escapeHtml(dev.note)}</p>
+            </div>
+          </div>
+          <h3 class="text-base font-bold text-white">مشاريع ${escapeHtml(dev.name)} (${projs.length})</h3>
+          ${projs.length ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-4">${projs.map(p => renderProjectCard(p)).join('')}</div>` : '<div class="panel rounded-xl p-6 text-center text-xs text-slate-500">لا توجد مشاريع مضافة لهذا الهاتف حالياً.</div>'}
+        </div>
+      `;
+    }
+
+    function getReleaseMetaForTrack(track) {
+      if (track === 'android') return { label: 'حزم APK', ext: '.apk,.aab,.zip', badge: 'APK', icon: 'smartphone', color: 'text-emerald-300 border-emerald-500/35 bg-emerald-500/10' };
+      if (track === 'windows') return { label: 'برامج EXE', ext: '.exe,.msi,.zip', badge: 'EXE', icon: 'monitor', color: 'text-blue-300 border-blue-500/35 bg-blue-500/10' };
+      if (track === 'code') return { label: 'حزم ZIP / مجلد', ext: '.zip,.rar,.7z,.py,.html', badge: 'ZIP / Folder', icon: 'folder-archive', color: 'text-sky-300 border-sky-500/35 bg-sky-500/10' };
+      return { label: 'إصدارات ZIP / ROM', ext: '.zip,.img,.tar,.gz', badge: 'ZIP', icon: 'package', color: 'text-cyan-300 border-cyan-500/35 bg-cyan-500/10' };
+    }
+
+    function renderProjectDetail(projectId) {
+      const p = state.data.projects.find(x => x.id === projectId);
+      if (!p) { state.selectedProjectId = null; return render(); }
+      const dev = state.data.devices.find(d => d.id === p.deviceId);
+      const pct = getProgress(p.checklist);
+      const doneCount = (p.checklist || []).filter(c => c.done).length;
+      const totalCount = (p.checklist || []).length;
+      const mdCount = (p.mdFiles || []).length;
+      const relMeta = getReleaseMetaForTrack(p.track || 'rom');
+
+      return `
+        <div class="space-y-6 max-w-5xl mx-auto">
+          <!-- Compact Project Header & Progress -->
+          <div class="panel rounded-2xl p-5 space-y-4">
+            <div class="flex flex-wrap items-center justify-between gap-3">
+              <div class="flex items-center gap-3">
+                <button id="backProjectBtn" class="btn-spring p-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300"><i data-lucide="arrow-right" class="w-4 h-4"></i></button>
+                <div>
+                  <h2 class="text-xl font-extrabold text-white">${escapeHtml(p.name)}</h2>
+                  <p class="text-xs text-cyan-300">${escapeHtml(dev?.name || p.sourceDevice)} • ${escapeHtml(p.androidVersion)}</p>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 flex-wrap">
+                <button id="openProjectImageBtn" type="button" title="تغيير صورة المشروع" class="btn-spring px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5">
+                  <i data-lucide="image" class="w-3.5 h-3.5 text-cyan-400"></i>
+                  <span>تغيير الصورة</span>
+                </button>
+                ${(p.track || 'rom') !== 'rom' ? `
+                <button id="openScriptConverterBtn" type="button" class="btn-spring px-3 py-2 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs font-bold text-amber-300 flex items-center gap-1.5">
+                  <i data-lucide="cpu" class="w-3.5 h-3.5"></i>
+                  <span>تحويل EXE / APK</span>
+                </button>` : ''}
+                <button id="openProjectGeminiBtn" type="button" class="btn-spring px-3.5 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-cyan-600 text-white text-xs font-extrabold flex items-center gap-1.5 shadow-lg shadow-violet-500/20">
+                  <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
+                  <span>إكمال في Gemini</span>
+                </button>
+                <span class="text-2xl font-extrabold text-cyan-300 px-1">${pct}%</span>
+                <select id="projStatusSelect" class="bg-slate-900 border border-slate-700 rounded-xl px-2.5 py-2 text-xs font-bold text-white focus:outline-none focus:border-cyan-500">
+                  <option value="in_progress" ${p.status === 'in_progress' ? 'selected' : ''}>🟠 تحت التطوير</option>
+                  <option value="beta" ${p.status === 'beta' ? 'selected' : ''}>🟡 أُصدر (بأخطاء)</option>
+                  <option value="completed" ${p.status === 'completed' ? 'selected' : ''}>🟢 مستقر ويعمل</option>
+                </select>
+                <button id="deleteCurrentProjBtn" type="button" title="حذف المشروع" class="btn-spring p-2 rounded-xl bg-rose-500/15 hover:bg-rose-600 border border-rose-500/35 text-rose-300 hover:text-white">
+                  <i data-lucide="trash-2" class="w-4 h-4"></i>
+                </button>
+              </div>
+            </div>
+            <div class="h-2.5 rounded-full bg-slate-900 overflow-hidden border border-slate-800">
+              <div class="h-full bg-gradient-to-l from-cyan-400 to-emerald-400 transition-all duration-300" style="width:${pct}%"></div>
+            </div>
+          </div>
+
+          <!-- Clean Pop-up Icon Buttons Dock (Zero Inline Clutter!) -->
+          <div class="grid grid-cols-2 sm:grid-cols-5 gap-3">
+            <!-- 1. Milestones Button -->
+            <button id="openMilestonesModalBtn" type="button" class="portal-3d rounded-2xl p-5 text-center flex flex-col items-center justify-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 flex items-center justify-center text-emerald-300">
+                <i data-lucide="list-checks" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-sm font-extrabold text-white">مراحل الإنجاز</div>
+                <div class="text-[11px] text-emerald-300 font-bold mt-0.5">${doneCount} / ${totalCount} مكتمل</div>
+              </div>
+            </button>
+
+            <!-- 2. Light MD Files Button -->
+            <button id="openProjectMdModalBtn" type="button" class="portal-3d rounded-2xl p-5 text-center flex flex-col items-center justify-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-cyan-500/15 border border-cyan-500/40 flex items-center justify-center text-cyan-300 relative">
+                <i data-lucide="file-text" class="w-6 h-6"></i>
+                <span class="absolute -bottom-1 -left-1 px-1.5 py-0.2 rounded bg-cyan-500 text-slate-950 text-[9px] font-extrabold">MD</span>
+              </div>
+              <div>
+                <div class="text-sm font-extrabold text-white">ملفات التوثيق</div>
+                <div class="text-[11px] text-cyan-300 font-bold mt-0.5">${mdCount} ملفات مرتبة</div>
+              </div>
+            </button>
+
+            <!-- 3. Typed Releases Upload Button (ZIP / APK / EXE / Folder) -->
+            <button id="openReleasesModalBtn" type="button" class="portal-3d rounded-2xl p-5 text-center flex flex-col items-center justify-center gap-3">
+              <div class="w-12 h-12 rounded-2xl border flex items-center justify-center ${relMeta.color}">
+                <i data-lucide="${relMeta.icon}" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-sm font-extrabold text-white">${relMeta.label}</div>
+                <div class="text-[11px] text-slate-400 font-bold mt-0.5">رفع وحفظ (${relMeta.badge})</div>
+              </div>
+            </button>
+
+            <!-- 4. Isolated Project PDF Files Button -->
+            <button id="openProjectPdfModalBtn" type="button" class="portal-3d rounded-2xl p-5 text-center flex flex-col items-center justify-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-rose-500/15 border border-rose-500/40 flex items-center justify-center text-rose-300 relative">
+                <i data-lucide="file-badge" class="w-6 h-6"></i>
+                <span class="absolute -bottom-1 -left-1 px-1.5 py-0.2 rounded bg-rose-500 text-white text-[9px] font-extrabold">PDF</span>
+              </div>
+              <div>
+                <div class="text-sm font-extrabold text-white">ملفات PDF</div>
+                <div class="text-[11px] text-rose-300 font-bold mt-0.5">مستقلة للمشروع</div>
+              </div>
+            </button>
+
+            <!-- 5. Project Notes Button -->
+            <button id="openProjectNotesBtn" type="button" class="portal-3d rounded-2xl p-5 text-center flex flex-col items-center justify-center gap-3">
+              <div class="w-12 h-12 rounded-2xl bg-violet-500/15 border border-violet-500/40 flex items-center justify-center text-violet-300">
+                <i data-lucide="notebook-pen" class="w-6 h-6"></i>
+              </div>
+              <div>
+                <div class="text-sm font-extrabold text-white">ملاحظات المشروع</div>
+                <div class="text-[11px] text-slate-400 font-bold mt-0.5">عرض وتحرير</div>
+              </div>
+            </button>
+          </div>
+        </div>
+      `;
+    }
+
+    // ==========================================
+    // Handlers
+    // ==========================================
+    function attachDynamicHandlers() {
+      const toggleSearch = document.getElementById('toggleSearchBtn');
+      if (toggleSearch) {
+        toggleSearch.addEventListener('click', () => {
+          state.searchOpen = !state.searchOpen;
+          render();
+          if (state.searchOpen) setTimeout(() => document.getElementById('homeSearchInput')?.focus(), 50);
+        });
+      }
+      const searchInput = document.getElementById('homeSearchInput');
+      if (searchInput) {
+        searchInput.addEventListener('input', e => {
+          state.searchQuery = e.target.value;
+          render();
+          const inp = document.getElementById('homeSearchInput');
+          if (inp) { inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); }
+        });
+      }
+
+      document.querySelectorAll('[data-jump-tab]').forEach(b => b.addEventListener('click', () => {
+        state.activeTab = b.dataset.jumpTab;
+        render();
+      }));
+
+      document.querySelectorAll('[data-open-device]').forEach(el => el.addEventListener('click', () => {
+        state.selectedDeviceId = el.dataset.openDevice;
+        state.selectedProjectId = null;
+        render();
+      }));
+
+      document.querySelectorAll('[data-open-project]').forEach(el => el.addEventListener('click', () => {
+        state.selectedProjectId = el.dataset.openProject;
+        state.selectedMdName = null;
+        render();
+      }));
+
+      document.getElementById('backDeviceBtn')?.addEventListener('click', () => { state.selectedDeviceId = null; render(); });
+      document.getElementById('backProjectBtn')?.addEventListener('click', () => { state.selectedProjectId = null; render(); });
+
+      document.querySelectorAll('[data-check-id]').forEach(b => b.addEventListener('click', () => {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        const item = p?.checklist.find(c => c.id === b.dataset.checkId);
+        if (item) { item.done = !item.done; saveData(); render(); }
+      }));
+
+      document.getElementById('toggleProjStatusBtn')?.addEventListener('click', () => {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        if (p) {
+          p.status = p.status === 'completed' ? 'in_progress' : 'completed';
+          saveData();
+          showToast(p.status === 'completed' ? 'تم نقل المشروع إلى المكتملة' : 'تم إرجاع المشروع إلى قيد التطوير');
+          render();
+        }
+      });
+
+      document.querySelectorAll('[data-md-name]').forEach(b => b.addEventListener('click', () => {
+        state.selectedMdName = b.dataset.mdName;
+        render();
+      }));
+
+      const ed = document.getElementById('mdEditor');
+      if (ed) {
+        ed.addEventListener('input', () => {
+          const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+          const md = p?.mdFiles.find(f => f.name === state.selectedMdName);
+          if (md) {
+            md.content = ed.value;
+            saveData();
+            const pv = document.getElementById('mdPreview');
+            if (pv) pv.innerHTML = renderSimpleMarkdown(md.content);
+          }
+        });
+      }
+
+
+    }
+
+    // Bottom Tabs
+    document.querySelectorAll('.bottom-tab').forEach(btn => btn.addEventListener('click', () => {
+      state.activeTab = btn.dataset.tab;
+      state.selectedDeviceId = null;
+      state.selectedProjectId = null;
+      render();
+    }));
+
+    // Phone Settings Modal
+    document.getElementById('openPhoneSettingsBtn').addEventListener('click', () => {
+      openModal('phoneSettingsModal');
+    });
+    document.getElementById('closePhoneSettingsBtn').addEventListener('click', () => {
+      closeModal('phoneSettingsModal');
+    });
+    document.getElementById('copyPhoneLinkBtn').addEventListener('click', () => {
+      copyText(document.getElementById('phoneLinkInput').value, 'تم نسخ رابط الهاتف');
+    });
+
+    // New Wizard Modal
+    state.wizardTrack = state.wizardTrack || 'rom';
+    state.wizardRomSub = 'project'; // 'project' | 'device'
+
+    function renderWizard() {
+      document.querySelectorAll('.wtrack-btn').forEach(b => {
+        const active = b.dataset.wtrack === state.wizardTrack;
+        b.className = active
+          ? 'wtrack-btn btn-spring p-2.5 rounded-xl border border-cyan-500 bg-cyan-500/15 text-cyan-300 text-[11px] font-extrabold flex flex-col items-center gap-1'
+          : 'wtrack-btn btn-spring p-2.5 rounded-xl border border-slate-800 bg-slate-950/60 text-slate-400 hover:text-white text-[11px] font-bold flex flex-col items-center gap-1';
+      });
+      const f = document.getElementById('wizardForm');
+      const opts = state.data.devices.map(d => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+
+      if (state.wizardTrack === 'rom') {
+        f.innerHTML = `
+          <div class="grid grid-cols-2 gap-2">
+            <button type="button" data-rom-sub="project" class="py-1.5 rounded-lg text-xs font-bold border ${state.wizardRomSub === 'project' ? 'border-cyan-500 bg-cyan-500/15 text-cyan-300' : 'border-slate-800 text-slate-400'}">مشروع روم جديد</button>
+            <button type="button" data-rom-sub="device" class="py-1.5 rounded-lg text-xs font-bold border ${state.wizardRomSub === 'device' ? 'border-cyan-500 bg-cyan-500/15 text-cyan-300' : 'border-slate-800 text-slate-400'}">إضافة هاتف جديد</button>
+          </div>
+          ${state.wizardRomSub === 'device' ? `
+            <input name="name" required placeholder="اسم الهاتف (مثال: Poco X3 Pro)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <input name="codename" required placeholder="الاسم الرمزي (مثال: vayu)" dir="ltr" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <input name="chipset" required placeholder="المعالج (مثال: Snapdragon 860)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <button type="submit" class="btn-spring w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs">حفظ الهاتف</button>
+          ` : `
+            <select name="deviceId" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">${opts}</select>
+            <div class="grid grid-cols-2 gap-2">
+              <select name="romKind" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+                <option value="Port ROM">Port ROM</option>
+                <option value="GSI">GSI</option>
+                <option value="AOSP / Custom">AOSP / Custom</option>
+                <option value="Emulator">إميولاتور (محاكي)</option>
+                <option value="Stock Mod">تعديل Stock</option>
+              </select>
+              <input name="androidVersion" value="Android 13" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            </div>
+            <input name="name" required placeholder="اسم الروم (مثال: HyperOS Port)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <input name="sourceDevice" required placeholder="مأخوذ من / المصدر (مثال: Xiaomi 13)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+            <button type="submit" class="btn-spring w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs">إنشاء مشروع الروم</button>
+          `}
+        `;
+        f.querySelectorAll('[data-rom-sub]').forEach(b => b.addEventListener('click', () => {
+          state.wizardRomSub = b.dataset.romSub;
+          renderWizard();
+        }));
+      } else if (state.wizardTrack === 'android') {
+        f.innerHTML = `
+          <input name="name" required placeholder="اسم تطبيق الأندرويد (مثال: ROMX Companion)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <select name="scale" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="تطبيق خفيف">تطبيق خفيف</option>
+              <option value="تطبيق متوسط">تطبيق متوسط</option>
+              <option value="تطبيق ضخم">تطبيق ضخم</option>
+            </select>
+            <select name="tech" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="Kotlin / Jetpack">Kotlin / Jetpack</option>
+              <option value="Flutter">Flutter</option>
+              <option value="Java Android">Java Android</option>
+              <option value="WebView / PWA">WebView / PWA</option>
+            </select>
+          </div>
+          <input name="pkg" dir="ltr" placeholder="com.example.myapp (اختياري)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <button type="submit" class="btn-spring w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">إنشاء تطبيق أندرويد</button>
+        `;
+      } else if (state.wizardTrack === 'windows') {
+        f.innerHTML = `
+          <input name="name" required placeholder="اسم برنامج الويندوز (مثال: FlashTool Pro)" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <select name="scale" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="أداة خفيفة EXE">أداة خفيفة EXE</option>
+              <option value="برنامج متكامل">برنامج متكامل</option>
+              <option value="حزمة تثبيت">حزمة تثبيت</option>
+            </select>
+            <select name="tech" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="Python + PyWebView">Python + PyWebView</option>
+              <option value="C# / .NET">C# / .NET</option>
+              <option value="Rust + Tauri">Rust + Tauri</option>
+              <option value="Electron">Electron</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-spring w-full py-2.5 rounded-xl bg-blue-500 text-white font-extrabold text-xs">إنشاء برنامج ويندوز</button>
+        `;
+      } else {
+        f.innerHTML = `
+          <input name="name" required placeholder="اسم مشروع البرمجة / الويب" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white" />
+          <div class="grid grid-cols-2 gap-2">
+            <select name="scale" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="موقع / تطبيق ويب">موقع / تطبيق ويب</option>
+              <option value="سكريبت أتمتة">سكريبت أتمتة</option>
+              <option value="مكتبة / أداة">مكتبة / أداة</option>
+            </select>
+            <select name="tech" class="bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="TypeScript + React">TypeScript + React</option>
+              <option value="Python FastAPI">Python FastAPI</option>
+              <option value="HTML / CSS / JS">HTML / CSS / JS</option>
+              <option value="Node.js">Node.js</option>
+            </select>
+          </div>
+          <button type="submit" class="btn-spring w-full py-2.5 rounded-xl bg-sky-500 text-slate-950 font-extrabold text-xs">إنشاء مشروع البرمجة</button>
+        `;
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    document.getElementById('openNewWizardBtn').addEventListener('click', () => {
+      if (state.selectedTrack) state.wizardTrack = state.selectedTrack;
+      openModal('newWizardModal');
+      renderWizard();
+    });
+    document.getElementById('closeWizardBtn').addEventListener('click', () => closeModal('newWizardModal'));
+    document.querySelectorAll('.wtrack-btn').forEach(b => b.addEventListener('click', () => {
+      state.wizardTrack = b.dataset.wtrack;
+      renderWizard();
+    }));
+
+    document.getElementById('wizardForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const fd = new FormData(e.target);
+      const id = 'id_' + Date.now();
+      const now = Date.now();
+
+      if (state.wizardTrack === 'rom' && state.wizardRomSub === 'device') {
+        state.data.devices.push({ id, name: fd.get('name'), codename: fd.get('codename'), chipset: fd.get('chipset'), owned: true, image: FALLBACK_IMG, note: 'جهاز مضاف حديثاً' });
+        state.selectedTrack = 'rom';
+        state.activeTab = 'devices';
+      } else {
+        const track = state.wizardTrack;
+        const name = fd.get('name');
+        const checklist = track === 'rom'
+          ? makeChecklist([])
+          : [
+              { id: 'init', title: 'تهيئة البنية', desc: 'إعداد الملفات الأساسية', done: true },
+              { id: 'ui', title: 'الواجهة والتصميم', desc: 'بناء الشاشات والتجربة', done: false },
+              { id: 'core', title: 'الوظائف الأساسية', desc: 'برمجة المنطق والربط', done: false },
+              { id: 'build', title: 'البناء والاختبار', desc: 'تجهيز الإصدار النهائي', done: false }
+            ];
+        const rk = fd.get('romKind') || 'Port ROM';
+        const romCategory = rk === 'GSI' ? 'gsi' : (rk === 'Emulator' ? 'emulator' : 'port');
+        const romThumb = romCategory === 'gsi'
+          ? 'https://droidwin.com/wp-content/uploads/2025/12/eos-gsi-rom.webp'
+          : (romCategory === 'emulator'
+              ? 'https://developer.android.com/static/studio/images/debug/screenshot-emulator_2x.png'
+              : 'https://img.global.news.samsung.com/be_fr/wp-content/uploads/2021/11/One-UI4_main1F-1000x529.jpg');
+        const sourceDevice = track === 'rom'
+          ? `${rk} • ${fd.get('sourceDevice') || ''}`
+          : `${fd.get('scale') || ''} • ${fd.get('tech') || ''}`;
+        const verLabel = track === 'rom' ? (fd.get('androidVersion') || 'Android 13') : (fd.get('pkg') || 'v0.0.1');
+
+        state.data.projects.unshift({
+          id,
+          track,
+          romCategory: track === 'rom' ? romCategory : undefined,
+          image: track === 'rom' ? romThumb : (track === 'code' ? '/icon-512.png' : ''),
+          deviceId: track === 'rom' ? (fd.get('deviceId') || '') : '',
+          name,
+          sourceDevice,
+          androidVersion: verLabel,
+          lastVersion: 'v0.0.1',
+          status: 'in_progress',
+          sizeGb: 0,
+          summaryNote: `مشروع ${name} (${sourceDevice})`,
+          checklist,
+          mdFiles: [{ name: 'v1.md', content: `# ${name}\n\n- التصنيف: ${sourceDevice}\n- الإصدار الأولي: v0.0.1\n\nابدأ تدوين خطوات المشروع هنا.`, updatedAt: now }]
+        });
+        state.selectedTrack = track;
+        state.selectedProjectId = id;
+      }
+      saveData();
+      closeModal('newWizardModal');
+      render();
+      showToast('تمت الإضافة بنجاح');
+    });
+
+    document.getElementById('closeMdModalBtn').addEventListener('click', () => {
+      closeModal('newMdModal');
+    });
+    document.getElementById('newMdForm').addEventListener('submit', e => {
+      e.preventDefault();
+      let name = document.getElementById('newMdFilename').value.trim();
+      if (!name) return;
+      if (!name.endsWith('.md')) name += '.md';
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (p && !p.mdFiles.some(f => f.name === name)) {
+        p.mdFiles.push({ name, content: `# ${name}\n\n` });
+        state.selectedMdName = name;
+        saveData();
+      }
+      closeModal('newMdModal');
+      render();
+    });
+
+    render();
+  </script>
+
+  <!-- Modal: Unlimited Google Accounts -> Original Gemini & Drive + Voice Bridge -->
+  <div id="geminiHubModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+            <i data-lucide="sparkles" class="w-4 h-4 text-violet-400"></i>
+            <span>إكمال المشروع مع Gemini</span>
+          </h3>
+          <p id="geminiContextBanner" class="text-[11px] text-cyan-300 mt-0.5"></p>
+        </div>
+        <button id="closeGeminiHubBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <!-- Bridge Status -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 flex items-center justify-between gap-2 text-xs">
+        <div class="flex items-center gap-2">
+          <span id="bridgeStatusDot" class="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
+          <span id="bridgeStatusText" class="text-slate-300 font-bold">جاري الفحص...</span>
+        </div>
+        <button id="recheckBridgeBtn" type="button" class="text-[11px] font-bold text-cyan-400 hover:text-cyan-300">فحص</button>
+      </div>
+
+      <!-- 1. Paste current Brave chat URL (Optional) -->
+      <div class="space-y-1.5">
+        <label class="text-xs font-bold text-slate-300">رابط محادثة Brave الحالية (اتركه فارغاً لبدء محادثة جديدة):</label>
+        <input id="pinnedChatUrlInput" type="url" dir="ltr" placeholder="https://gemini.google.com/app/..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs text-white placeholder-slate-600 focus:outline-none focus:border-cyan-500" />
+      </div>
+
+      <!-- 2. Auto-selected MD file or attach from device -->
+      <div class="space-y-1.5">
+        <div class="flex items-center justify-between">
+          <label class="text-xs font-bold text-slate-300">ملف التوثيق المرفق (يقرأ الأخير تلقائياً):</label>
+          <label class="text-[11px] font-bold text-cyan-400 hover:text-cyan-300 cursor-pointer">
+            + إرفاق من الجهاز
+            <input id="geminiAttachMdInput" type="file" accept=".md,.txt" class="hidden" />
+          </label>
+        </div>
+        <select id="geminiMdSelect" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2.5 text-xs font-mono text-cyan-300 focus:outline-none focus:border-cyan-500"></select>
+      </div>
+
+      <!-- Hidden project selector synced automatically with current project -->
+      <select id="geminiTargetProject" class="hidden"></select>
+
+      <button id="launchOrigGeminiBtn" type="button" class="btn-spring w-full py-3 rounded-xl bg-gradient-to-l from-violet-600 to-cyan-600 text-white text-xs font-extrabold flex items-center justify-center gap-2 shadow-lg shadow-violet-500/20">
+        <i data-lucide="send" class="w-4 h-4"></i>
+        <span>إرسال وإكمال العمل في Gemini الآن</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Modal: Phone Mic -> PC Bridge -->
+  <div id="voiceBridgeModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="panel rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="mic" class="w-4 h-4 text-emerald-400"></i>
+          مايك الهاتف إلى الكمبيوتر (عبر الواي فاي)
+        </h3>
+        <button id="closeVoiceBridgeBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-slate-400">تحدث في مايك الهاتف (أو اكتب هنا)، وسينتقل النص فوراً إلى حافظة الكمبيوتر أو يُلصق تلقائياً في نافذة Gemini المفتوحة.</p>
+
+      <label class="flex items-center gap-2 text-xs text-slate-300">
+        <input id="autoPasteCheck" type="checkbox" checked class="rounded bg-slate-900 border-slate-700" />
+        <span>لصق وإرسال تلقائي في نافذة Gemini النشطة على الكمبيوتر</span>
+      </label>
+
+      <button id="startPhoneMicBtn" type="button" class="w-full py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-extrabold text-sm flex items-center justify-center gap-2">
+        <i data-lucide="mic" class="w-4 h-4"></i>
+        <span>اضغط للتحدث بالمايك الآن</span>
+      </button>
+
+      <textarea id="voiceTranscriptBox" rows="3" placeholder="سيظهر كلامك هنا..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white"></textarea>
+      <button id="sendVoiceTextBtn" type="button" class="w-full py-2.5 rounded-xl bg-cyan-500 text-slate-950 font-extrabold text-xs">إرسال النص للكمبيوتر</button>
+    </div>
+  </div>
+
+  <!-- Modal: Real Storage Analysis -->
+  <div id="storageModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="panel rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="hard-drive" class="w-4 h-4 text-violet-400"></i>
+          تحليل المساحة والملفات الفعلية
+        </h3>
+        <button id="closeStorageModalBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="storageModalBody" class="space-y-3 text-xs text-slate-300"></div>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('closeGeminiHubBtn')?.addEventListener('click', () => closeModal('geminiHubModal'));
+    document.getElementById('closeStorageModalBtn')?.addEventListener('click', () => closeModal('storageModal'));
+
+    async function refreshBridgeStatus() {
+      const dot = document.getElementById('bridgeStatusDot');
+      const txt = document.getElementById('bridgeStatusText');
+      if (!dot || !txt) return;
+      try {
+        const res = await fetch('/api/bridge/status');
+        if (res.status === 404) {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-rose-400';
+          txt.textContent = 'أغلق ROMX.exe وأعد فتحه لتفعيل الخادم الجديد!';
+          return;
+        }
+        const st = await res.json();
+        if (st.connected) {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-emerald-400';
+          txt.textContent = 'جسر المتصفح متصل — الإرسال التلقائي مفعّل ✓';
+        } else {
+          dot.className = 'w-2.5 h-2.5 rounded-full bg-amber-400';
+          txt.textContent = 'الإضافة غير متصلة (سيتم النسخ والفتح مباشرة)';
+        }
+      } catch (e) {
+        dot.className = 'w-2.5 h-2.5 rounded-full bg-slate-500';
+        txt.textContent = 'يعمل الإرسال المباشر عند تشغيل ROMX.exe';
+      }
+    }
+
+    function syncGeminiProjectFields(pid) {
+      const proj = state.data.projects.find(x => x.id === pid) || state.data.projects[0];
+      if (!proj) return;
+      const sortedMds = filterAndSortMdList(proj.mdFiles || [], 'all', 'newest');
+      const doneCount = (proj.checklist || []).filter(c => c.done).length;
+      const totalCount = (proj.checklist || []).length;
+      const banner = document.getElementById('geminiContextBanner');
+      if (banner) {
+        banner.textContent = `${proj.name} • الإنجاز ${doneCount}/${totalCount} • الإصدار ${proj.lastVersion || 'v0.0.1'}`;
+      }
+      const urlInp = document.getElementById('pinnedChatUrlInput');
+      if (urlInp) urlInp.value = proj.pinnedChatUrl || '';
+      const mdSel = document.getElementById('geminiMdSelect');
+      if (mdSel) {
+        mdSel.innerHTML = sortedMds.length
+          ? sortedMds.map((f, idx) => `<option value="${escapeHtml(f.name)}">${escapeHtml(f.name)}${idx === 0 ? ' (الأحدث تلقائياً)' : ''}</option>`).join('')
+          : '<option value="">لا توجد ملفات MD بعد</option>';
+      }
+    }
+
+    function openGeminiHub(preferredProjectId, trackFilterId) {
+      if (typeof renderAccList === 'function') renderAccList(trackFilterId);
+      const sel = document.getElementById('geminiTargetProject');
+      const targetId = preferredProjectId || sel?.value || state.data.projects[0]?.id;
+      if (sel && targetId) sel.value = targetId;
+      syncGeminiProjectFields(sel?.value || targetId);
+      refreshBridgeStatus();
+      openModal('geminiHubModal');
+    }
+
+    document.getElementById('recheckBridgeBtn')?.addEventListener('click', () => { refreshBridgeStatus(); showToast('تم فحص اتصال الجسر'); });
+    document.getElementById('toggleBridgeHelpBtn')?.addEventListener('click', () => {
+      document.getElementById('bridgeHelpBox')?.classList.toggle('hidden');
+    });
+
+
+    // Bulletproof event delegation for Gemini & Modal triggers
+    document.addEventListener('click', (e) => {
+      const projGem = e.target.closest('#openProjectGeminiBtn');
+      if (projGem) {
+        e.preventDefault();
+        openGeminiHub(state.selectedProjectId);
+        return;
+      }
+      const trackGem = e.target.closest('[data-open-track-gemini]');
+      if (trackGem) {
+        e.preventDefault();
+        const tid = trackGem.dataset.openTrackGemini;
+        const firstProj = state.data.projects.find(p => (p.track || 'rom') === tid);
+        openGeminiHub(firstProj?.id, tid);
+        return;
+      }
+    });
+
+    // Global backdrop click & Escape key to close any animated modal
+    document.addEventListener('click', (e) => {
+      if (e.target.classList?.contains('modal-backdrop')) {
+        closeModal(e.target.id);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        document.querySelectorAll('.modal-backdrop.is-open').forEach(m => closeModal(m.id));
+      }
+    });
+
+    if (window.location.protocol.startsWith('http') && 'serviceWorker' in navigator) {
+      navigator.serviceWorker.register('/sw.js').catch(() => {});
+    }
+    // Live sync with local Python FastAPI backend when running in desktop app (127.0.0.1 / local)
+    (async function syncWithLocalPython() {
+      const h = window.location.hostname;
+      if (h === '127.0.0.1' || h === 'localhost' || /^192\.168\.|^10\./.test(h)) {
+        try {
+          const [stateRes, stRes, netRes] = await Promise.all([
+            fetch('/api/state'),
+            fetch('/api/storage-analysis'),
+            fetch('/api/network-info')
+          ]);
+          if (stateRes.ok) {
+            const srvState = await stateRes.json();
+            if (srvState.exists && srvState.data && Array.isArray(srvState.data.projects)) {
+              state.data = normalizeDataTimestamps(srvState.data);
+              try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+            } else {
+              // First time: persist current workspace to disk immediately
+              fetch('/api/state', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(state.data)
+              }).catch(() => {});
+            }
+          }
+          if (stRes.ok) {
+            const st = await stRes.json();
+            state.data.storageHuman = st.total_human;
+            state.data.storageAnalysis = st;
+          }
+          if (netRes.ok) {
+            const net = await netRes.json();
+            const inp = document.getElementById('phoneLinkInput');
+            const lbl = document.getElementById('phonePortLabel');
+            if (inp) inp.value = net.phone_url;
+            if (lbl) lbl.textContent = 'Port: ' + net.port;
+          }
+          render();
+        } catch (e) {}
+      }
+    })();
+    attachDynamicHandlers();
+  </script>
+<script>
+    // Built-in HTTPS Tunnel + Remote Download handlers
+    let tunnelPoller = null;
+    document.getElementById('generateHttpsBtn')?.addEventListener('click', async () => {
+      const statusEl = document.getElementById('httpsStatusText');
+      statusEl.classList.remove('hidden');
+      statusEl.textContent = 'جاري تشغيل النفق وتوليد رابط HTTPS...';
+      try {
+        await fetch('/api/tunnel/start', { method: 'POST' });
+        if (tunnelPoller) clearInterval(tunnelPoller);
+        let polls = 0;
+        tunnelPoller = setInterval(async () => {
+          polls++;
+          try {
+            const r = await fetch('/api/tunnel/status');
+            const st = await r.json();
+            if (st.url) {
+              clearInterval(tunnelPoller);
+              statusEl.classList.add('hidden');
+              document.getElementById('httpsResultBox').classList.remove('hidden');
+              document.getElementById('httpsUrlInput').value = st.url;
+            } else if (st.status === 'error' || polls > 25) {
+              clearInterval(tunnelPoller);
+              statusEl.textContent = 'تعذر تشغيل النفق السحابي (' + (st.error || 'انتهى الوقت') + '). استخدم رابط الشبكة المحلية (LAN) للاتصال الفوري من الهاتف.';
+            }
+          } catch (err) {
+            clearInterval(tunnelPoller);
+            statusEl.textContent = 'تعذر الاتصال بالخادم لتشغيل النفق.';
+          }
+        }, 1500);
+      } catch (e) {
+        statusEl.textContent = 'هذا الزر يعمل عند تشغيل التطبيق عبر ROMX.exe على الكمبيوتر.';
+      }
+    });
+    document.getElementById('copyHttpsBtn')?.addEventListener('click', () => {
+      copyText(document.getElementById('httpsUrlInput').value, 'تم نسخ رابط HTTPS');
+    });
+
+    document.getElementById('closeRemoteDlBtn')?.addEventListener('click', () => {
+      closeModal('remoteDlModal');
+    });
+    document.getElementById('remoteDlForm')?.addEventListener('submit', async e => {
+      e.preventDefault();
+      const url = document.getElementById('remoteUrlInput').value.trim();
+      const val = document.getElementById('remoteTargetSelect').value;
+      const body = { url, target_type: val.startsWith('device:') ? 'device' : 'inbox', device_slug: val.startsWith('device:') ? val.replace('device:', '') : null };
+      try {
+        await fetch('/api/remote-download', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+        document.getElementById('remoteUrlInput').value = '';
+        showToast('بدأ التحميل في مجلد الكمبيوتر');
+      } catch (err) {
+        showToast('يعمل التحميل عند تشغيل ROMX.exe');
+      }
+    });
+
+    const origAttach2 = attachDynamicHandlers;
+    attachDynamicHandlers = function() {
+      origAttach2();
+      document.getElementById('openRemoteDlBtn')?.addEventListener('click', () => {
+        document.getElementById('remoteDlModal').classList.remove('hidden');
+        document.getElementById('remoteDlModal').classList.add('flex');
+      });
+    };
+    attachDynamicHandlers();
+</script>
+
+  <!-- Modal: Built-in App Updater (Local ZIP or GitHub) -->
+  <div id="updateModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4">
+    <div class="panel rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="refresh-cw" class="w-4 h-4 text-emerald-400"></i>
+          تحديث التطبيق تلقائياً
+        </h3>
+        <button id="closeUpdateModalBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <!-- Option 1: Update from GitHub -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <div class="text-xs font-bold text-white">1. التحديث التلقائي من GitHub</div>
+        <div class="flex gap-2">
+          <input id="githubRepoInput" type="text" dir="ltr" placeholder="username/romx-studio" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-3 py-1.5 text-xs font-mono text-cyan-300" />
+          <button id="runGithubUpdateBtn" type="button" class="px-3 py-1.5 rounded-lg bg-emerald-500 text-slate-950 text-xs font-extrabold">تحديث</button>
+        </div>
+      </div>
+
+      <!-- Option 2: Update from downloaded .zip -->
+      <div class="bg-slate-950 border border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <div class="text-xs font-bold text-white">2. تحديث من ملف ZIP مباشرة (دون لمس بياناتك)</div>
+        <input id="updateZipInput" type="file" accept=".zip" class="w-full text-xs text-slate-300 file:ml-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:bg-cyan-500 file:text-slate-950 file:font-bold" />
+        <button id="runZipUpdateBtn" type="button" class="w-full py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-cyan-300 text-xs font-bold">تطبيق التحديث الآن</button>
+      </div>
+      <p id="updateStatusMsg" class="text-[11px] text-slate-400 hidden"></p>
+    </div>
+  </div>
+
+  <script>
+    document.getElementById('openUpdateModalBtn')?.addEventListener('click', async () => {
+      try { document.getElementById('githubRepoInput').value = localStorage.getItem('romx_github_repo') || ''; } catch(e) {}
+      openModal('updateModal');
+      try {
+        const res = await fetch('/api/update/config');
+        if (res.ok) {
+          const cfg = await res.json();
+          if (cfg.repo) document.getElementById('githubRepoInput').value = cfg.repo;
+        }
+      } catch (e) {}
+    });
+    document.getElementById('closeUpdateModalBtn')?.addEventListener('click', () => {
+      closeModal('updateModal');
+    });
+    document.getElementById('runGithubUpdateBtn')?.addEventListener('click', async () => {
+      const repo = document.getElementById('githubRepoInput').value.trim();
+      const msg = document.getElementById('updateStatusMsg');
+      if (!repo) return;
+      try { localStorage.setItem('romx_github_repo', repo); } catch(e) {}
+      msg.classList.remove('hidden');
+      msg.textContent = 'جاري جلب التحديث من GitHub...';
+      try {
+        const res = await fetch('/api/update/from-github', { method: 'POST', headers: {'Content-Type':'application/json'}, body: JSON.stringify({ repo }) });
+        const data = await res.json();
+        if (res.ok) {
+          msg.textContent = data.status === 'restarting_updater' ? 'جاري تشغيل المحدّث الشامل update.exe وإعادة التشغيل...' : ('تم التحديث (' + data.files.join(', ') + '). أعد فتح التطبيق أو حدّث الصفحة!');
+          setTimeout(() => location.reload(), 1200);
+        } else { msg.textContent = data.detail || 'فشل التحديث'; }
+      } catch (e) { msg.textContent = 'يعمل التحديث عند تشغيل التطبيق عبر ROMX.exe'; }
+    });
+    document.getElementById('runZipUpdateBtn')?.addEventListener('click', async () => {
+      const file = document.getElementById('updateZipInput').files[0];
+      const msg = document.getElementById('updateStatusMsg');
+      if (!file) { showToast('اختر ملف .zip أولاً'); return; }
+      msg.classList.remove('hidden');
+      msg.textContent = 'جاري تطبيق ملف التحديث...';
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await fetch('/api/update/from-zip', { method: 'POST', body: buf });
+        const data = await res.json();
+        if (res.ok) {
+          msg.textContent = 'تم التحديث بنجاح! جاري إعادة التحميل...';
+          setTimeout(() => location.reload(), 1000);
+        } else { msg.textContent = data.detail || 'فشل التحديث'; }
+      } catch (e) { msg.textContent = 'يعمل التحديث عند تشغيل التطبيق عبر ROMX.exe'; }
+    });
+  </script>
+
+
+  <!-- Modal: Animated Milestones Checklist -->
+  <div id="milestonesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-xl p-6 space-y-4 max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="list-checks" class="w-4 h-4 text-emerald-400"></i>
+          <span id="milestonesModalTitle">مراحل الإنجاز</span>
+        </h3>
+        <button id="closeMilestonesModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div id="milestonesModalList" class="space-y-2"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Project MD Files (With Time Filter & Auto-Sort) -->
+  <div id="projectMdModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-2xl p-6 space-y-4 max-h-[88vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="file-text" class="w-4 h-4 text-cyan-400"></i>
+          <span id="projectMdModalTitle">ملفات MD للمشروع</span>
+        </h3>
+        <div class="flex items-center gap-2">
+          <label class="btn-spring px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 cursor-pointer">
+            رفع MD
+            <input id="uploadMdInput" type="file" accept=".md,.txt" class="hidden" />
+          </label>
+          <button id="addAutoMdBtn" type="button" class="btn-spring px-3 py-1.5 rounded-xl bg-cyan-500 text-slate-950 text-xs font-extrabold">+ إصدار جديد</button>
+          <button id="closeProjectMdModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div id="projMdFiltersBox" class="flex items-center gap-1.5 flex-wrap"></div>
+        <select id="projMdSortSelect" class="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-300 focus:outline-none">
+          <option value="newest">الأحدث أولاً (تلقائي)</option>
+          <option value="oldest">الأقدم أولاً</option>
+          <option value="name">حسب الاسم</option>
+        </select>
+      </div>
+      <div id="projectMdModalList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Isolated Project PDF Files -->
+  <div id="projectPdfModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-2xl p-6 space-y-4 max-h-[88vh] overflow-y-auto">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="file-badge" class="w-4 h-4 text-rose-400"></i>
+          <span id="projectPdfModalTitle">ملفات PDF الخاصة بالمشروع</span>
+        </h3>
+        <div class="flex items-center gap-2">
+          <label class="btn-spring px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-xs font-bold text-white cursor-pointer">
+            رفع PDF
+            <input id="uploadPdfInput" type="file" accept=".pdf,application/pdf" class="hidden" />
+          </label>
+          <button id="closeProjectPdfModalBtn" type="button" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+      <div id="projectPdfModalList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Project Releases (ZIP / APK / EXE / Folder + Dropdown Auto-Versioning) -->
+  <div id="projectReleasesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-xl p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <div>
+          <h3 id="releasesModalTitle" class="text-base font-extrabold text-white flex items-center gap-2">
+            <i data-lucide="package" class="w-4 h-4 text-cyan-400"></i>
+            <span>إصدارات المشروع</span>
+          </h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">يُحفظ داخل <span class="font-mono text-cyan-300" dir="ltr">Documents/ROMX_Studio_Data</span> بأمان</p>
+        </div>
+        <button id="closeReleasesModalBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+
+      <!-- Bump Type Pills + Auto Version Dropdown (Zero Typing!) -->
+      <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5 space-y-3">
+        <div class="text-xs font-bold text-slate-300">اختر نوع التحديث ليقفز الإصدار تلقائياً:</div>
+        <div id="releaseTypeBtns" class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-rel-type="patch" class="btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-cyan-500 text-slate-950">تحديث بسيط (+0.0.1)</button>
+          <button type="button" data-rel-type="minor" class="btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800">تحديث متوسط (+0.0.2)</button>
+          <button type="button" data-rel-type="major" class="btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800">تحديث ضخم (+1.0.0)</button>
+          <button type="button" data-rel-type="rebuild" class="btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800">تحديث كامل / إعادة بناء</button>
+          <button type="button" data-rel-type="new" class="btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800">إصدار جديد (0.0.1)</button>
+        </div>
+        <div class="flex items-center gap-2">
+          <label class="text-[11px] font-bold text-slate-400 shrink-0">اختر رقم الإصدار:</label>
+          <select id="releaseVersionSelect" dir="ltr" class="flex-1 bg-slate-900 border border-slate-800 rounded-lg px-3 py-2 text-xs font-mono font-bold text-cyan-300 focus:outline-none focus:border-cyan-500"></select>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <label class="btn-spring px-4 py-2.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold cursor-pointer flex items-center gap-2">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span id="uploadReleaseLabel">رفع ملف الإصدار</span>
+          <input id="uploadReleaseInput" type="file" class="hidden" />
+        </label>
+        <button id="openReleaseFolderBtn" type="button" class="btn-spring px-3.5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5">
+          <i data-lucide="folder-open" class="w-4 h-4 text-amber-400"></i>
+          <span>فتح المجلد على الجهاز</span>
+        </button>
+      </div>
+
+      <div id="releasesModalList" class="space-y-2 max-h-60 overflow-y-auto"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Change Project Image -->
+  <div id="projectImageModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-md p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="image" class="w-4 h-4 text-cyan-400"></i>
+          <span>تغيير صورة المشروع</span>
+        </h3>
+        <button id="closeProjectImageBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-3">
+        <label class="btn-spring w-full py-3 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 text-xs font-extrabold cursor-pointer flex items-center justify-center gap-2">
+          <i data-lucide="upload" class="w-4 h-4"></i>
+          <span>اختر صورة من جهازك</span>
+          <input id="uploadProjectImageInput" type="file" accept="image/*" class="hidden" />
+        </label>
+        <div class="text-center text-[11px] text-slate-500">أو الصق رابط صورة مباشرة</div>
+        <div class="flex gap-2">
+          <input id="projectImageUrlInput" type="url" dir="ltr" placeholder="https://..." class="flex-1 bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500" />
+          <button id="saveProjectImageUrlBtn" type="button" class="btn-spring px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300">حفظ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Python Script to EXE / APK Builder -->
+  <div id="scriptConverterModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-lg p-6 space-y-4">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-3">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="cpu" class="w-4 h-4 text-amber-400"></i>
+          <span>تحويل سكربت Python إلى EXE أو حزمة APK</span>
+        </h3>
+        <button id="closeScriptConverterBtn" type="button" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="space-y-3">
+        <div class="space-y-1">
+          <label class="text-xs font-bold text-slate-300">مسار ملف البايثون (.py) على جهازك:</label>
+          <input id="convScriptPath" type="text" dir="ltr" placeholder="C:\Users\...\my_script.py" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-cyan-500" />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <div class="space-y-1">
+            <label class="text-[11px] font-bold text-slate-400">اسم التطبيق:</label>
+            <input id="convAppName" type="text" dir="ltr" value="MyApp" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
+          <div class="space-y-1">
+            <label class="text-[11px] font-bold text-slate-400">اسم الحزمة (لأندرويد):</label>
+            <input id="convPkgName" type="text" dir="ltr" value="com.romx.myapp" class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white" />
+          </div>
+        </div>
+        <label class="flex items-center gap-2 text-xs text-slate-300">
+          <input id="convNoConsole" type="checkbox" checked class="accent-cyan-500" />
+          <span>تشغيل بدون نافذة CMD (لـ EXE)</span>
+        </label>
+        <div class="grid grid-cols-2 gap-2.5 pt-1">
+          <button id="runBuildExeBtn" type="button" class="btn-spring py-2.5 rounded-xl bg-blue-500 hover:bg-blue-400 text-white text-xs font-extrabold">تحويل إلى ويندوز (EXE)</button>
+          <button id="runPrepareApkBtn" type="button" class="btn-spring py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold">تجهيز حزمة أندرويد (APK)</button>
+        </div>
+        <p id="convStatusMsg" class="hidden text-xs text-cyan-300 bg-slate-950 border border-slate-800 rounded-xl p-3"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: All MD Files Hub (With Time Filter & Auto-Sort) -->
+  <div id="allMdModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/75 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-2xl p-6 space-y-4">
+      <div class="flex items-center justify-between gap-2">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="file-text" class="w-4 h-4 text-cyan-400"></i>
+          مركز ملفات Markdown (.md)
+        </h3>
+        <button id="closeAllMdBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <select id="allMdProjectFilter" class="px-3 py-1.5 rounded-xl bg-slate-900 border border-slate-700 text-xs text-cyan-300 font-bold">
+          <option value="all">كل المشاريع (مفصولة)</option>
+        </select>
+        <div id="allMdTimeFilters" class="flex items-center gap-1.5 flex-wrap">
+          <button type="button" data-allmd-filter="all" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-cyan-500 text-slate-950">الكل</button>
+          <button type="button" data-allmd-filter="today" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">اليوم</button>
+          <button type="button" data-allmd-filter="week" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">آخر 7 أيام</button>
+          <button type="button" data-allmd-filter="month" class="px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 border border-slate-800">هذا الشهر</button>
+        </div>
+        <select id="allMdSortSelect" class="bg-slate-900 border border-slate-800 rounded-lg px-2.5 py-1 text-[11px] font-bold text-slate-300 focus:outline-none">
+          <option value="newest">الأحدث أولاً (تلقائي)</option>
+          <option value="oldest">الأقدم أولاً</option>
+          <option value="name">حسب الاسم</option>
+        </select>
+      </div>
+      <input id="allMdSearchInput" type="text" placeholder="ابحث باسم الملف أو المشروع..." class="w-full bg-slate-950 border border-slate-800 rounded-xl px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+      <div id="allMdList" class="space-y-2 max-h-80 overflow-y-auto pr-1"></div>
+    </div>
+  </div>
+
+  <!-- Modal: Animated MD Reader & Editor Popup -->
+  <div id="mdViewerModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-3xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+        <div class="min-w-0">
+          <div class="flex items-center gap-2">
+            <span id="mdViewerFileName" class="font-mono text-sm font-extrabold text-cyan-300" dir="ltr">v1.md</span>
+            <span id="mdViewerTimeBadge" class="px-2 py-0.5 rounded-md bg-slate-800 text-[10px] font-bold text-slate-400"></span>
+          </div>
+          <p id="mdViewerProjectName" class="text-[11px] text-slate-400 mt-0.5 truncate"></p>
+        </div>
+        <div class="flex items-center gap-2">
+          <div class="inline-flex rounded-xl bg-slate-950 border border-slate-800 p-0.5">
+            <button id="mdModeReadBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950">قراءة</button>
+            <button id="mdModeEditBtn" type="button" class="px-3 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white">تعديل</button>
+          </div>
+          <button id="closeMdViewerBtn" class="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"><i data-lucide="x" class="w-4 h-4"></i></button>
+        </div>
+      </div>
+
+      <div id="mdViewerReadPane" class="h-80 overflow-y-auto bg-slate-950/70 border border-slate-800 rounded-xl p-4 md-preview"></div>
+      <textarea id="mdViewerEditPane" class="hidden w-full h-80 bg-slate-950 border border-slate-800 rounded-xl p-4 text-xs font-mono text-slate-200 focus:outline-none focus:border-cyan-500 resize-none"></textarea>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
+        <div class="flex items-center gap-2 flex-wrap">
+          <button id="mdViewerCopyBtn" type="button" class="btn-spring px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="copy" class="w-3.5 h-3.5 text-cyan-400"></i> نسخ المحتوى
+          </button>
+          <button id="mdViewerShareBtn" type="button" class="btn-spring px-3 py-2 rounded-xl bg-emerald-600/20 hover:bg-emerald-600/40 border border-emerald-500/40 text-xs font-bold text-emerald-300 flex items-center gap-1.5">مشاركة الملف</button>
+          <button id="mdViewerOpenDiskBtn" type="button" class="btn-spring px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="external-link" class="w-3.5 h-3.5 text-slate-400"></i> فتح على الجهاز
+          </button>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="mdViewerGoProjBtn" type="button" class="btn-spring px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-cyan-300">الذهاب للمشروع</button>
+          <button id="mdViewerSendGeminiBtn" type="button" class="btn-spring px-3.5 py-2 rounded-xl bg-gradient-to-l from-violet-600 to-cyan-600 text-white text-xs font-extrabold flex items-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> إرسال إلى Gemini
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal: Animated Project Notes Popup -->
+  <div id="projectNotesModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-lg p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="notebook-pen" class="w-4 h-4 text-cyan-400"></i>
+          <span id="projectNotesTitle">ملخص وملاحظات المشروع</span>
+        </h3>
+        <button id="closeProjectNotesBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <textarea id="projectNotesInput" rows="6" class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3.5 text-xs text-slate-200 leading-relaxed focus:outline-none focus:border-cyan-500 resize-none"></textarea>
+      <div class="flex justify-end gap-2">
+        <button id="saveProjectNotesBtn" type="button" class="btn-spring px-4 py-2 rounded-xl bg-cyan-500 text-slate-950 text-xs font-extrabold">حفظ الملاحظات</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==========================================
+    // All MD Hub (Time Filter + Auto-Sort) & Animated MD Viewer Popup
+    // ==========================================
+    let viewerProjectId = null;
+    let viewerMdName = null;
+
+    function renderAllMdHub() {
+      const list = document.getElementById('allMdList');
+      if (!list) return;
+      const projSel = document.getElementById('allMdProjectFilter');
+      const projF = projSel?.value || 'all';
+      if (projSel) {
+        const curVal = projF;
+        projSel.innerHTML = '<option value="all">كل المشاريع (مفصولة)</option>' +
+          state.data.projects.map(p => `<option value="${escapeHtml(p.id)}">${escapeHtml(p.name)}</option>`).join('');
+        projSel.value = state.data.projects.some(p => p.id === curVal) ? curVal : 'all';
+      }
+      const q = (state.allMdQuery || '').trim().toLowerCase();
+      const flat = [];
+      state.data.projects.forEach(p => {
+        if (projF !== 'all' && p.id !== projF) return;
+        (p.mdFiles || []).forEach(f => {
+          flat.push({
+            projectId: p.id,
+            projectName: p.name,
+            name: f.name,
+            content: f.content,
+            updatedAt: f.updatedAt || 0
+          });
+        });
+      });
+
+      let rows = filterAndSortMdList(flat, state.mdTimeFilter, state.mdSortOrder);
+      if (q) {
+        rows = rows.filter(r => r.name.toLowerCase().includes(q) || r.projectName.toLowerCase().includes(q) || (r.content || '').toLowerCase().includes(q));
+      }
+
+      document.querySelectorAll('[data-allmd-filter]').forEach(b => {
+        const act = b.dataset.allmdFilter === state.mdTimeFilter;
+        b.className = act ? 'px-3 py-1 rounded-lg text-[11px] font-bold bg-cyan-500 text-slate-950' : 'px-3 py-1 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-400 hover:text-white border border-slate-800';
+      });
+      const sortSel = document.getElementById('allMdSortSelect');
+      if (sortSel) sortSel.value = state.mdSortOrder;
+
+      list.innerHTML = rows.map(r => `
+        <button type="button" data-open-md-viewer="${r.projectId}" data-md-file="${escapeHtml(r.name)}" class="btn-spring w-full text-right p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/50 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="font-mono text-xs font-bold text-cyan-300 truncate" dir="ltr">${escapeHtml(r.name)}</div>
+            <div class="text-[11px] text-slate-400 truncate mt-0.5">${escapeHtml(r.projectName)}</div>
+          </div>
+          <span class="px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 text-[10px] font-bold text-slate-400 shrink-0">${formatRelativeTime(r.updatedAt)}</span>
+        </button>
+      `).join('') || '<p class="text-xs text-slate-500 text-center py-6">لا توجد ملفات MD مطابقة.</p>';
+
+      list.querySelectorAll('[data-open-md-viewer]').forEach(b => b.addEventListener('click', () => {
+        closeModal('allMdModal');
+        openMdViewerPopup(b.dataset.openMdViewer, b.dataset.mdFile);
+      }));
+    }
+
+    function openMdViewerPopup(projectId, mdName) {
+      const p = state.data.projects.find(x => x.id === projectId);
+      const md = p?.mdFiles?.find(f => f.name === mdName);
+      if (!p || !md) return;
+      viewerProjectId = p.id;
+      viewerMdName = md.name;
+      state.selectedMdName = md.name;
+
+      document.getElementById('mdViewerFileName').textContent = md.name;
+      document.getElementById('mdViewerTimeBadge').textContent = formatRelativeTime(md.updatedAt);
+      document.getElementById('mdViewerProjectName').textContent = p.name;
+      document.getElementById('mdViewerReadPane').innerHTML = renderSimpleMarkdown(md.content);
+      document.getElementById('mdViewerEditPane').value = md.content;
+      setMdViewerMode('read');
+      openModal('mdViewerModal');
+    }
+
+    function setMdViewerMode(mode) {
+      state.mdViewerMode = mode;
+      const readPane = document.getElementById('mdViewerReadPane');
+      const editPane = document.getElementById('mdViewerEditPane');
+      const rBtn = document.getElementById('mdModeReadBtn');
+      const eBtn = document.getElementById('mdModeEditBtn');
+      if (mode === 'edit') {
+        readPane.classList.add('hidden');
+        editPane.classList.remove('hidden');
+        eBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950';
+        rBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+      } else {
+        editPane.classList.add('hidden');
+        readPane.classList.remove('hidden');
+        rBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950';
+        eBtn.className = 'px-3 py-1 rounded-lg text-xs font-bold text-slate-400 hover:text-white';
+      }
+    }
+
+    document.getElementById('closeAllMdBtn')?.addEventListener('click', () => closeModal('allMdModal'));
+    document.getElementById('closeMdViewerBtn')?.addEventListener('click', () => closeModal('mdViewerModal'));
+    document.getElementById('closeProjectNotesBtn')?.addEventListener('click', () => closeModal('projectNotesModal'));
+    document.getElementById('mdModeReadBtn')?.addEventListener('click', () => setMdViewerMode('read'));
+    document.getElementById('mdModeEditBtn')?.addEventListener('click', () => setMdViewerMode('edit'));
+
+    document.getElementById('mdViewerEditPane')?.addEventListener('input', e => {
+      const p = state.data.projects.find(x => x.id === viewerProjectId);
+      const md = p?.mdFiles?.find(f => f.name === viewerMdName);
+      if (md) {
+        md.content = e.target.value;
+        md.updatedAt = Date.now();
+        saveData();
+        document.getElementById('mdViewerReadPane').innerHTML = renderSimpleMarkdown(md.content);
+        document.getElementById('mdViewerTimeBadge').textContent = 'الآن';
+      }
+    });
+
+    document.getElementById('mdViewerCopyBtn')?.addEventListener('click', () => {
+      const p = state.data.projects.find(x => x.id === viewerProjectId);
+      const md = p?.mdFiles?.find(f => f.name === viewerMdName);
+      if (md) copyText(md.content, `تم نسخ محتوى ${md.name}`);
+    });
+
+    async function openExactFileOnDisk(proj, filename, fileType = 'auto') {
+      if (!proj) return;
+      try {
+        const res = await fetch('/api/open-file', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projectId: proj.id,
+            projectSlug: proj.slug || proj.id,
+            deviceSlug: proj.deviceSlug || '',
+            filename: filename || '',
+            fileType,
+            selectInExplorer: true
+          })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || 'لم يتم العثور على الملف في مسار المشروع');
+          return;
+        }
+        showToast('تم فتح مسار الملف بدقة: ' + (filename || proj.name));
+      } catch (e) {
+        showToast('يعمل فتح المسار عند التشغيل عبر ROMX.exe');
+      }
+    }
+
+    async function shareProjectFile(proj, filename, fileType = 'auto') {
+      if (!proj || !filename) return;
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(proj.id)}/files/share`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ filename, fileType, openFolder: true })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showToast(data.detail || 'تعذر تجهيز الملف للمشاركة');
+          return;
+        }
+        if (navigator.clipboard && data.lanDownloadUrl) {
+          navigator.clipboard.writeText(data.lanDownloadUrl).catch(() => {});
+        }
+        if (navigator.share) {
+          try { await navigator.share({ title: filename, url: data.lanDownloadUrl }); } catch (_) {}
+        }
+        showToast('تم تجهيز المشاركة وفتح مسار الملف ونسخ رابط التحميل!');
+      } catch (e) {
+        showToast('تعذر الاتصال بالخادم للمشاركة');
+      }
+    }
+
+    document.getElementById('mdViewerOpenDiskBtn')?.addEventListener('click', () => {
+      const p = state.data.projects.find(x => x.id === viewerProjectId);
+      if (p && viewerMdName) openExactFileOnDisk(p, viewerMdName, 'md');
+    });
+    document.getElementById('mdViewerShareBtn')?.addEventListener('click', () => {
+      const p = state.data.projects.find(x => x.id === viewerProjectId);
+      if (p && viewerMdName) shareProjectFile(p, viewerMdName, 'md');
+    });
+
+    document.getElementById('mdViewerGoProjBtn')?.addEventListener('click', () => {
+      if (!viewerProjectId) return;
+      const p = state.data.projects.find(x => x.id === viewerProjectId);
+      if (p) state.selectedTrack = p.track || 'rom';
+      state.selectedProjectId = viewerProjectId;
+      closeModal('mdViewerModal');
+      render();
+    });
+
+    document.getElementById('mdViewerSendGeminiBtn')?.addEventListener('click', () => {
+      const pid = viewerProjectId;
+      closeModal('mdViewerModal');
+      openGeminiHub(pid);
+    });
+
+    document.querySelectorAll('[data-allmd-filter]').forEach(b => b.addEventListener('click', () => {
+      state.mdTimeFilter = b.dataset.allmdFilter;
+      renderAllMdHub();
+    }));
+    document.getElementById('allMdSortSelect')?.addEventListener('change', e => {
+      state.mdSortOrder = e.target.value;
+      renderAllMdHub();
+    });
+    document.getElementById('allMdSearchInput')?.addEventListener('input', e => {
+      state.allMdQuery = e.target.value;
+      renderAllMdHub();
+    });
+
+    document.getElementById('saveProjectNotesBtn')?.addEventListener('click', () => {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (p) {
+        p.summaryNote = document.getElementById('projectNotesInput').value;
+        saveData();
+        showToast('تم حفظ ملاحظات المشروع');
+        closeModal('projectNotesModal');
+        render();
+      }
+    });
+
+    document.getElementById('backToPortalBtn')?.addEventListener('click', () => {
+      state.selectedTrack = null;
+      state.selectedDeviceId = null;
+      state.selectedProjectId = null;
+      render();
+    });
+
+    function updateHomeSearchDropdown() {
+      const box = document.getElementById('homeSearchResults');
+      if (!box) return;
+      const q = state.searchQuery.trim().toLowerCase();
+      if (!state.searchOpen || !q) {
+        box.classList.add('hidden');
+        return;
+      }
+      const matches = [];
+      state.data.projects.forEach(p => {
+        if (p.name.toLowerCase().includes(q) || (p.summaryNote || '').toLowerCase().includes(q)) {
+          matches.push({ type: 'project', projectId: p.id, title: p.name, sub: p.sourceDevice || p.track });
+        }
+        (p.mdFiles || []).forEach(f => {
+          if (f.name.toLowerCase().includes(q) || (f.content || '').toLowerCase().includes(q)) {
+            matches.push({ type: 'md', projectId: p.id, mdName: f.name, title: f.name, sub: p.name });
+          }
+        });
+      });
+      box.classList.remove('hidden');
+      box.innerHTML = matches.slice(0, 8).map(m => `
+        <button type="button" data-search-hit="${m.type}" data-proj="${m.projectId}" data-md="${escapeHtml(m.mdName || '')}" class="w-full text-right p-2.5 rounded-xl hover:bg-slate-800/80 flex items-center justify-between gap-2 transition-colors">
+          <div class="min-w-0">
+            <div class="text-xs font-bold ${m.type === 'md' ? 'font-mono text-cyan-300' : 'text-white'} truncate">${escapeHtml(m.title)}</div>
+            <div class="text-[10px] text-slate-400 truncate">${escapeHtml(m.sub || '')}</div>
+          </div>
+          <span class="text-[10px] px-2 py-0.5 rounded bg-slate-900 text-slate-400 shrink-0">${m.type === 'md' ? 'MD' : 'مشروع'}</span>
+        </button>
+      `).join('') || '<p class="text-xs text-slate-500 text-center py-3">لا توجد نتائج مطابقة.</p>';
+
+      box.querySelectorAll('[data-search-hit]').forEach(b => b.addEventListener('click', () => {
+        if (b.dataset.searchHit === 'md') {
+          openMdViewerPopup(b.dataset.proj, b.dataset.md);
+        } else {
+          const p = state.data.projects.find(x => x.id === b.dataset.proj);
+          if (p) state.selectedTrack = p.track || 'rom';
+          state.selectedProjectId = b.dataset.proj;
+          render();
+        }
+      }));
+    }
+
+    // Unified attachDynamicHandlers (no fragile monkey-patch chain)
+    const baseAttachHandlers = attachDynamicHandlers;
+    attachDynamicHandlers = function() {
+      baseAttachHandlers();
+
+      // Fix search input so it updates dropdown without re-rendering & losing focus
+      const sInp = document.getElementById('homeSearchInput');
+      if (sInp) {
+        const clone = sInp.cloneNode(true);
+        sInp.parentNode.replaceChild(clone, sInp);
+        clone.addEventListener('input', e => {
+          state.searchQuery = e.target.value;
+          updateHomeSearchDropdown();
+        });
+        updateHomeSearchDropdown();
+      }
+
+      document.getElementById('openProjectGeminiBtn')?.addEventListener('click', () => openGeminiHub(state.selectedProjectId));
+      document.getElementById('openMilestonesModalBtn')?.addEventListener('click', () => { renderMilestonesModal(); openModal('milestonesModal'); });
+      document.getElementById('openProjectMdModalBtn')?.addEventListener('click', () => { renderProjectMdModal(); openModal('projectMdModal'); });
+      document.getElementById('openProjectPdfModalBtn')?.addEventListener('click', () => { renderProjectPdfModal(); openModal('projectPdfModal'); });
+      document.getElementById('openReleasesModalBtn')?.addEventListener('click', () => { renderReleasesModal(); openModal('projectReleasesModal'); });
+      document.querySelectorAll('[data-open-track-gemini]').forEach(btn => btn.addEventListener('click', () => {
+        const tid = btn.dataset.openTrackGemini;
+        const firstProj = state.data.projects.find(p => (p.track || 'rom') === tid);
+        openGeminiHub(firstProj?.id, tid);
+      }));
+      document.getElementById('openVoiceBridgeBtn')?.addEventListener('click', () => openModal('voiceBridgeModal'));
+      document.getElementById('openAllMdBtn')?.addEventListener('click', () => {
+        renderAllMdHub();
+        openModal('allMdModal');
+      });
+      document.getElementById('openStorageModalBtn')?.addEventListener('click', () => {
+        const a = state.data.storageAnalysis || { total_human: '0 B', rom_files_count: 0, md_files_count: 0, rom_files: [] };
+        document.getElementById('storageModalBody').innerHTML = `
+          <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3"><div class="text-slate-400">الإجمالي</div><div class="font-extrabold text-white mt-1" dir="ltr">${escapeHtml(a.total_human)}</div></div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3"><div class="text-slate-400">ملفات الرومات</div><div class="font-extrabold text-cyan-300 mt-1">${a.rom_files_count}</div></div>
+            <div class="bg-slate-950 border border-slate-800 rounded-xl p-3"><div class="text-slate-400">ملفات MD</div><div class="font-extrabold text-violet-300 mt-1">${a.md_files_count}</div></div>
+          </div>
+          <div class="bg-slate-950 border border-slate-800 rounded-xl p-3 max-h-48 overflow-y-auto space-y-1.5">
+            ${a.rom_files.length ? a.rom_files.map(f => `<div class="flex justify-between" dir="ltr"><span class="truncate">${escapeHtml(f.name)}</span><span class="text-cyan-400">${escapeHtml(f.size_human)}</span></div>`).join('') : '<p class="text-slate-500 text-center">لا توجد ملفات رومات مرفوعة في المجلد حالياً (0 B).</p>'}
+          </div>
+        `;
+        openModal('storageModal');
+      });
+
+      document.querySelectorAll('[data-enter-track]').forEach(btn => btn.addEventListener('click', () => {
+        state.selectedTrack = btn.dataset.enterTrack;
+        state.activeTrack = btn.dataset.enterTrack;
+        state.activeTab = 'home';
+        render();
+      }));
+
+      document.querySelectorAll('[data-rom-cat]').forEach(btn => btn.addEventListener('click', () => {
+        state.romSubCategory = btn.dataset.romCat;
+        render();
+      }));
+      document.querySelectorAll('[data-filter-track]').forEach(btn => btn.addEventListener('click', () => {
+        state.activeTrack = btn.dataset.filterTrack;
+        render();
+      }));
+
+      document.querySelectorAll('[data-proj-md-filter]').forEach(btn => btn.addEventListener('click', () => {
+        state.mdTimeFilter = btn.dataset.projMdFilter;
+        render();
+      }));
+
+      document.getElementById('projMdSortSelect')?.addEventListener('change', e => {
+        state.mdSortOrder = e.target.value;
+        renderProjectMdModal();
+      });
+
+      document.querySelectorAll('[data-popup-md]').forEach(el => el.addEventListener('click', (e) => {
+        if (e.target.closest('[data-open-disk-md]')) return;
+        openMdViewerPopup(state.selectedProjectId, el.dataset.popupMd);
+      }));
+
+      document.getElementById('openProjectNotesBtn')?.addEventListener('click', () => {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        if (!p) return;
+        document.getElementById('projectNotesTitle').textContent = `ملخص وملاحظات: ${p.name}`;
+        document.getElementById('projectNotesInput').value = p.summaryNote || '';
+        openModal('projectNotesModal');
+      });
+
+      document.getElementById('projStatusSelect')?.addEventListener('change', e => {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        if (p) {
+          p.status = e.target.value;
+          saveData();
+          showToast('تم تحديث حالة المشروع');
+          render();
+        }
+      });
+
+      document.getElementById('deleteCurrentProjBtn')?.addEventListener('click', () => {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        if (!p || !confirm(`هل تريد حذف مشروع "${p.name}" نهائياً؟`)) return;
+        state.data.projects = state.data.projects.filter(x => x.id !== p.id);
+        state.selectedProjectId = null;
+        saveData();
+        showToast('تم حذف المشروع');
+        render();
+      });
+
+      document.querySelectorAll('[data-delete-project]').forEach(btn => btn.addEventListener('click', e => {
+        e.stopPropagation();
+        const pid = btn.dataset.deleteProject;
+        const p = state.data.projects.find(x => x.id === pid);
+        if (!p || !confirm(`هل تريد حذف مشروع "${p.name}" نهائياً؟`)) return;
+        state.data.projects = state.data.projects.filter(x => x.id !== pid);
+        saveData();
+        showToast('تم حذف المشروع');
+        render();
+      }));
+
+      document.querySelectorAll('[data-open-disk-md]').forEach(b => b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        if (p) openExactFileOnDisk(p, b.dataset.openDiskMd, 'md');
+      }));
+    };
+
+    // Clean Google Accounts + Pinned Chat + Smart Handoff + Snapshot Rollback
+    let accList = JSON.parse(localStorage.getItem('romx_google_accounts') || '[{"slot":1,"name":"حساب جوجل 1"},{"slot":2,"name":"حساب جوجل 2"}]');
+    let selectedAccSlot = accList[0]?.slot || 1;
+
+    function saveAccList() {
+      try { localStorage.setItem('romx_google_accounts', JSON.stringify(accList)); } catch(e) {}
+    }
+    function renderAccList(trackFilterId) {
+      const box = document.getElementById('unlimitedAccList');
+      if (box) {
+        box.innerHTML = accList.map(a => `
+          <button type="button" data-pick-acc="${a.slot}" class="btn-spring px-3 py-1.5 rounded-xl border text-xs font-bold ${selectedAccSlot === a.slot ? 'border-violet-500 bg-violet-500/20 text-violet-200' : 'border-slate-700 text-slate-400 hover:text-white'}">
+            ${escapeHtml(a.name)}
+          </button>
+        `).join('');
+        box.querySelectorAll('[data-pick-acc]').forEach(b => b.addEventListener('click', () => {
+          selectedAccSlot = Number(b.dataset.pickAcc);
+          renderAccList(trackFilterId);
+        }));
+      }
+      const sel = document.getElementById('geminiTargetProject');
+      if (sel) {
+        const list = trackFilterId ? state.data.projects.filter(p => (p.track || 'rom') === trackFilterId) : state.data.projects;
+        const finalPool = list.length ? list : state.data.projects;
+        sel.innerHTML = finalPool.map(p => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+      }
+    }
+
+    document.getElementById('geminiTargetProject')?.addEventListener('change', e => {
+      syncGeminiProjectFields(e.target.value);
+    });
+
+    document.getElementById('pinnedChatUrlInput')?.addEventListener('input', e => {
+      const pid = document.getElementById('geminiTargetProject')?.value;
+      const proj = state.data.projects.find(x => x.id === pid);
+      if (proj) { proj.pinnedChatUrl = e.target.value.trim(); saveData(); }
+    });
+
+    document.getElementById('handoffErrorInput')?.addEventListener('input', e => {
+      const pid = document.getElementById('geminiTargetProject')?.value;
+      const proj = state.data.projects.find(x => x.id === pid);
+      if (proj) { proj.handoffNote = e.target.value; saveData(); }
+    });
+
+    document.getElementById('saveSnapshotBtn')?.addEventListener('click', () => {
+      const pid = document.getElementById('geminiTargetProject')?.value;
+      const proj = state.data.projects.find(x => x.id === pid);
+      if (!proj) return;
+      proj.snapshots = proj.snapshots || [];
+      proj.snapshots.push({
+        at: Date.now(),
+        status: proj.status,
+        summaryNote: proj.summaryNote,
+        handoffNote: proj.handoffNote || '',
+        checklist: JSON.parse(JSON.stringify(proj.checklist || [])),
+        mdFiles: JSON.parse(JSON.stringify(proj.mdFiles || []))
+      });
+      if (proj.snapshots.length > 10) proj.snapshots.shift();
+      saveData();
+      syncGeminiProjectFields(proj.id);
+      showToast(`تم حفظ نقطة العودة #${proj.snapshots.length}`);
+    });
+
+    document.getElementById('rollbackSnapshotBtn')?.addEventListener('click', () => {
+      const pid = document.getElementById('geminiTargetProject')?.value;
+      const proj = state.data.projects.find(x => x.id === pid);
+      if (!proj?.snapshots?.length) { showToast('لا توجد نقطة عودة محفوظة لهذا المشروع'); return; }
+      const snap = proj.snapshots[proj.snapshots.length - 1];
+      proj.status = snap.status;
+      proj.summaryNote = snap.summaryNote;
+      proj.checklist = JSON.parse(JSON.stringify(snap.checklist));
+      proj.mdFiles = JSON.parse(JSON.stringify(snap.mdFiles));
+      proj.handoffNote = (proj.handoffNote ? proj.handoffNote + '\n' : '') + 'تم التراجع إلى آخر نقطة عودة صالحة، لنُكمل بحل بديل.';
+      saveData();
+      syncGeminiProjectFields(proj.id);
+      render();
+      showToast('تم التراجع إلى آخر نقطة عودة بنجاح');
+    });
+
+    document.getElementById('addGoogleAccBtn')?.addEventListener('click', () => {
+      const nextSlot = (accList[accList.length - 1]?.slot || 0) + 1;
+      const customName = prompt('أدخل اسماً للحساب (مثال: حساب الرومات، الحساب الشخصي):', `حساب جوجل ${nextSlot}`);
+      if (customName === null) return;
+      accList.push({ slot: nextSlot, name: customName.trim() || `حساب جوجل ${nextSlot}` });
+      selectedAccSlot = nextSlot;
+      saveAccList();
+      renderAccList();
+    });
+
+    document.getElementById('geminiAttachMdInput')?.addEventListener('change', async e => {
+      const file = e.target.files[0];
+      const pid = document.getElementById('geminiTargetProject')?.value;
+      const proj = state.data.projects.find(x => x.id === pid);
+      if (!file || !proj) return;
+      const content = await file.text();
+      const fname = file.name.endsWith('.md') ? file.name : `${file.name}.md`;
+      proj.mdFiles = proj.mdFiles || [];
+      proj.mdFiles.push({ name: fname, content, updatedAt: Date.now() });
+      saveData();
+      syncGeminiProjectFields(proj.id);
+      document.getElementById('geminiMdSelect').value = fname;
+      showToast(`تم إرفاق ${fname} للمشروع`);
+      e.target.value = '';
+    });
+
+    async function launchGoogleService(service) {
+      const pid = document.getElementById('geminiTargetProject')?.value;
+      const proj = state.data.projects.find(x => x.id === pid) || state.data.projects[0];
+      if (service === 'gemini' && proj) {
+        const pickedName = document.getElementById('geminiMdSelect')?.value;
+        const pickedMd = (proj.mdFiles || []).find(f => f.name === pickedName) || filterAndSortMdList(proj.mdFiles || [], 'all', 'newest')[0];
+        const doneSteps = (proj.checklist || []).filter(c => c.done).map(c => c.title).join('، ') || 'لا يوجد';
+        const todoSteps = (proj.checklist || []).filter(c => !c.done).map(c => c.title).join('، ') || 'الإنهاء النهائي';
+        const prompt = [
+          `[ROMX Studio — متابعة مشروع تلقائية]`,
+          `المشروع: ${proj.name} (${proj.sourceDevice || proj.track}) | الإصدار: ${proj.lastVersion || 'v0.0.1'}`,
+          `المراحل المكتملة: ${doneSteps}`,
+          `المتبقي: ${todoSteps}`,
+          proj.summaryNote ? `ملخص المشروع: ${proj.summaryNote}` : '',
+          pickedMd ? `ملف التوثيق (${pickedMd.name}):\n${pickedMd.content}` : '',
+          `المطلوب: أكمل العمل معي مباشرة من هذه النقطة.`
+        ].filter(Boolean).join('\n\n');
+
+        copyText(prompt, 'تم إرسال السياق إلى Gemini عبر الجسر');
+
+        let bridgeConnected = false;
+        try {
+          const bRes = await fetch('/api/bridge/enqueue', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              projectId: proj.id,
+              projectName: proj.name,
+              prompt,
+              chatUrl: proj.pinnedChatUrl || null
+            })
+          });
+          if (bRes.ok) {
+            const bData = await bRes.json();
+            bridgeConnected = !!bData.bridgeConnected;
+          }
+        } catch (e) {}
+        if (bridgeConnected) {
+          closeModal('geminiHubModal');
+          showToast('تم الإرسال للجسر — سيفتح Brave ويكتب ويرسل تلقائياً ✓');
+          return;
+        }
+      }
+      const fallbackUrl = (proj?.pinnedChatUrl && proj.pinnedChatUrl.startsWith('https://gemini.google.com'))
+        ? proj.pinnedChatUrl
+        : 'https://gemini.google.com/app';
+      try {
+        const pRes = await fetch('/api/profiles/open', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ slot: selectedAccSlot, service, chatUrl: fallbackUrl })
+        });
+        if (!pRes.ok) throw new Error();
+        closeModal('geminiHubModal');
+        showToast('تم نسخ السياق وفتح Gemini — اضغط Ctrl+V للصق');
+      } catch (e) {
+        window.open(fallbackUrl, '_blank');
+        closeModal('geminiHubModal');
+        showToast('تم نسخ السياق وفتح Gemini — اضغط Ctrl+V للصق');
+      }
+    }
+
+    document.getElementById('launchOrigGeminiBtn')?.addEventListener('click', () => launchGoogleService('gemini'));
+    document.getElementById('launchOrigDriveBtn')?.addEventListener('click', () => launchGoogleService('drive'));
+
+    // Voice Bridge Handlers
+    document.getElementById('closeVoiceBridgeBtn')?.addEventListener('click', () => closeModal('voiceBridgeModal'));
+
+    async function sendVoiceToPc(text) {
+      if (!text.trim()) return;
+      try {
+        await fetch('/api/voice-bridge', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ text, autoPaste: document.getElementById('autoPasteCheck')?.checked || false })
+        });
+        showToast('وصل النص الصوتي إلى الكمبيوتر بنجاح!');
+      } catch (e) { showToast('يعمل جسر الصوت عند الاتصال بـ ROMX.exe'); }
+    }
+
+    document.getElementById('sendVoiceTextBtn')?.addEventListener('click', () => {
+      sendVoiceToPc(document.getElementById('voiceTranscriptBox').value);
+    });
+
+    document.getElementById('startPhoneMicBtn')?.addEventListener('click', () => {
+      const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+      if (!SR) { showToast('متصفحك لا يدعم التعرف الصوتي — اكتب النص في المربع'); return; }
+      const rec = new SR();
+      rec.lang = 'ar-DZ';
+      rec.interimResults = false;
+      const btn = document.getElementById('startPhoneMicBtn');
+      btn.textContent = 'جاري الاستماع... تحدث الآن';
+      rec.onresult = (ev) => {
+        const txt = ev.results[0][0].transcript;
+        document.getElementById('voiceTranscriptBox').value = txt;
+        sendVoiceToPc(txt);
+      };
+      rec.onend = () => { btn.textContent = 'اضغط للتحدث بالمايك الآن'; };
+      rec.start();
+    });
+
+
+    function renderMilestonesModal() {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!p) return;
+      document.getElementById('milestonesModalTitle').textContent = `مراحل الإنجاز — ${p.name}`;
+      const list = document.getElementById('milestonesModalList');
+      list.innerHTML = (p.checklist || []).map((c, idx) => `
+        <button type="button" data-modal-check="${c.id}" class="btn-spring w-full p-3.5 rounded-xl border text-right flex items-center justify-between gap-3 ${c.done ? 'bg-emerald-500/10 border-emerald-500/40' : 'bg-slate-950 border-slate-800 hover:border-cyan-500/40'}">
+          <div class="flex items-center gap-3">
+            <span class="w-7 h-7 rounded-full text-xs font-extrabold flex items-center justify-center shrink-0 ${c.done ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800 text-slate-400'}">${c.done ? '✓' : idx + 1}</span>
+            <div>
+              <div class="text-xs font-extrabold text-white">${escapeHtml(c.title)}</div>
+              <div class="text-[11px] text-slate-400">${escapeHtml(c.desc || '')}</div>
+            </div>
+          </div>
+          <span class="text-[11px] font-bold shrink-0 ${c.done ? 'text-emerald-300' : 'text-slate-500'}">${c.done ? 'مكتمل' : 'قيد العمل'}</span>
+        </button>
+      `).join('');
+      list.querySelectorAll('[data-modal-check]').forEach(b => b.addEventListener('click', () => {
+        const item = p.checklist.find(c => c.id === b.dataset.modalCheck);
+        if (item) {
+          item.done = !item.done;
+          saveData();
+          renderMilestonesModal();
+          render();
+        }
+      }));
+    }
+
+    function renderProjectMdModal() {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!p) return;
+      document.getElementById('projectMdModalTitle').textContent = `ملفات MD — ${p.name}`;
+      const filtersBox = document.getElementById('projMdFiltersBox');
+      filtersBox.innerHTML = [
+        { id: 'all', label: 'الكل' },
+        { id: 'today', label: 'اليوم' },
+        { id: 'week', label: 'آخر 7 أيام' },
+        { id: 'month', label: 'هذا الشهر' }
+      ].map(tf => `
+        <button type="button" data-proj-md-filter="${tf.id}" class="btn-spring px-3 py-1 rounded-lg text-[11px] font-bold ${state.mdTimeFilter === tf.id ? 'bg-cyan-500 text-slate-950' : 'bg-slate-900 text-slate-400 hover:text-white border border-slate-800'}">${tf.label}</button>
+      `).join('');
+      filtersBox.querySelectorAll('[data-proj-md-filter]').forEach(b => b.addEventListener('click', () => {
+        state.mdTimeFilter = b.dataset.projMdFilter;
+        renderProjectMdModal();
+      }));
+      const sortSel = document.getElementById('projMdSortSelect');
+      if (sortSel) sortSel.value = state.mdSortOrder;
+
+      const sorted = filterAndSortMdList(p.mdFiles || [], state.mdTimeFilter, state.mdSortOrder);
+      const list = document.getElementById('projectMdModalList');
+      list.innerHTML = sorted.map(f => `
+        <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 hover:border-cyan-500/40 flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="font-mono text-xs font-bold text-cyan-300 truncate" dir="ltr">${escapeHtml(f.name)}</div>
+            <div class="text-[10px] text-slate-500 mt-0.5">${formatRelativeTime(f.updatedAt)}</div>
+          </div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button type="button" data-modal-open-md="${escapeHtml(f.name)}" class="btn-spring px-3 py-1.5 rounded-lg bg-cyan-500/15 text-cyan-300 text-[11px] font-bold">قراءة / تعديل</button>
+            <button type="button" data-modal-share-md="${escapeHtml(f.name)}" class="btn-spring px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-emerald-300 text-[11px] font-bold" title="مشاركة الملف">مشاركة</button>
+            <button type="button" data-modal-disk-md="${escapeHtml(f.name)}" class="btn-spring px-2 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px] font-bold" title="فتح على الجهاز"><i data-lucide="external-link" class="w-3.5 h-3.5"></i></button>
+            <button type="button" data-modal-del-md="${escapeHtml(f.name)}" class="btn-spring px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-rose-300 hover:text-white text-[11px] font-bold" title="حذف الملف"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+          </div>
+        </div>
+      `).join('') || '<p class="text-xs text-slate-500 text-center py-6">لا توجد ملفات MD مطابقة.</p>';
+
+      list.querySelectorAll('[data-modal-open-md]').forEach(b => b.addEventListener('click', () => {
+        closeModal('projectMdModal');
+        openMdViewerPopup(p.id, b.dataset.modalOpenMd);
+      }));
+      list.querySelectorAll('[data-modal-del-md]').forEach(b => b.addEventListener('click', () => {
+        const fname = b.dataset.modalDelMd;
+        if (!confirm(`حذف ملف "${fname}"؟`)) return;
+        p.mdFiles = (p.mdFiles || []).filter(f => f.name !== fname);
+        saveData();
+        showToast(`تم حذف ${fname}`);
+        renderProjectMdModal();
+        render();
+      }));
+      list.querySelectorAll('[data-modal-disk-md]').forEach(b => b.addEventListener('click', () => {
+        openExactFileOnDisk(p, b.dataset.modalDiskMd, 'md');
+      }));
+      list.querySelectorAll('[data-modal-share-md]').forEach(b => b.addEventListener('click', () => {
+        shareProjectFile(p, b.dataset.modalShareMd, 'md');
+      }));
+      if (window.lucide) lucide.createIcons();
+    }
+
+    let selectedReleaseType = 'patch';
+
+    function extractVersionFromFilename(fname) {
+      const m3 = String(fname).match(/v?(\d+)\.(\d+)\.(\d+)/i);
+      if (m3) return `v${m3[1]}.${m3[2]}.${m3[3]}`;
+      const m2 = String(fname).match(/v?(\d+)\.(\d+)/i);
+      if (m2) return `v${m2[1]}.${m2[2]}.0`;
+      return '';
+    }
+
+    function computeNextVersion(baseVer, rType) {
+      if (rType === 'new' || !baseVer) return 'v0.0.1';
+      const m = String(baseVer).match(/v?(\d+)\.(\d+)\.(\d+)/i);
+      if (!m) return rType === 'rebuild' ? 'v0.0.1-rebuild' : 'v0.0.2';
+      let maj = Number(m[1]), min = Number(m[2]), pat = Number(m[3]);
+      if (rType === 'patch') {
+        pat += 1;
+        if (pat >= 10) { min += 1; pat = 0; }
+      } else if (rType === 'minor') {
+        pat += 2;
+        if (pat >= 10) { min += 1; pat = pat - 10; }
+      } else if (rType === 'major') {
+        maj += 1; min = 0; pat = 0;
+      } else if (rType === 'rebuild') {
+        return `v${maj}.${min}.${pat}-rebuild`;
+      }
+      return `v${maj}.${min}.${pat}`;
+    }
+
+    function populateVersionDropdown(recommended) {
+      const sel = document.getElementById('releaseVersionSelect');
+      if (!sel) return;
+      const presets = [];
+      for (let p = 1; p <= 9; p++) presets.push(`v0.0.${p}`);
+      for (let m = 1; m <= 9; m++) presets.push(`v0.${m}.0`);
+      for (let j = 1; j <= 5; j++) {
+        presets.push(`v${j}.0.0`);
+        presets.push(`v${j}.1.0`);
+      }
+      if (recommended && !presets.includes(recommended)) {
+        presets.unshift(recommended);
+      }
+      sel.innerHTML = presets.map(v => `<option value="${v}">${v}${v === recommended ? ' (تلقائي)' : ''}</option>`).join('');
+      if (recommended) sel.value = recommended;
+    }
+
+    function updateReleaseTypeUI(proj) {
+      document.querySelectorAll('[data-rel-type]').forEach(b => {
+        const act = b.dataset.relType === selectedReleaseType;
+        b.className = act
+          ? 'btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-cyan-500 text-slate-950'
+          : 'btn-spring px-2.5 py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 text-slate-300 border border-slate-800 hover:text-white';
+      });
+      const nextVer = computeNextVersion(proj?.lastVersion || '', selectedReleaseType);
+      populateVersionDropdown(nextVer);
+    }
+
+    document.querySelectorAll('[data-rel-type]').forEach(b => b.addEventListener('click', () => {
+      selectedReleaseType = b.dataset.relType;
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      updateReleaseTypeUI(p);
+    }));
+
+    async function renderReleasesModal() {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!p) return;
+      const meta = getReleaseMetaForTrack(p.track || 'rom');
+      document.getElementById('releasesModalTitle').innerHTML = `<i data-lucide="${meta.icon}" class="w-4 h-4 text-cyan-400"></i><span>${meta.label} — ${escapeHtml(p.name)}</span>`;
+      document.getElementById('uploadReleaseLabel').textContent = `رفع ملف (${meta.badge})`;
+      document.getElementById('uploadReleaseInput').setAttribute('accept', meta.ext);
+      updateReleaseTypeUI(p);
+
+      const list = document.getElementById('releasesModalList');
+      list.innerHTML = '<p class="text-xs text-slate-500 text-center py-4">جاري التحميل...</p>';
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/releases/list`);
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        if (data.releases.length && !p.lastVersion) {
+          p.lastVersion = data.releases[0].version || extractVersionFromFilename(data.releases[0].name);
+          updateReleaseTypeUI(p);
+        }
+        list.innerHTML = data.releases.length
+          ? data.releases.map(r => {
+              const detectedVer = r.version || extractVersionFromFilename(r.name);
+              return `
+                <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex items-center justify-between gap-2">
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                      <span class="font-mono text-xs font-bold text-white truncate" dir="ltr">${escapeHtml(r.name)}</span>
+                      ${detectedVer ? `<span class="px-1.5 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-mono text-[10px] font-bold" dir="ltr">${escapeHtml(detectedVer)}</span>` : ''}
+                      ${r.releaseType ? `<span class="px-1.5 py-0.5 rounded bg-violet-500/15 text-violet-300 text-[10px] font-bold">${escapeHtml(r.releaseType)}</span>` : ''}
+                    </div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">${escapeHtml(r.size_human)} • ${formatRelativeTime(r.updatedAt)}</div>
+                  </div>
+                  <a href="/api/projects/${encodeURIComponent(p.id)}/releases/download/${encodeURIComponent(r.name)}" class="btn-spring px-3 py-1.5 rounded-lg bg-cyan-500/15 text-cyan-300 text-[11px] font-bold shrink-0">تحميل</a>
+                </div>
+              `;
+            }).join('')
+          : `<p class="text-xs text-slate-500 text-center py-6">لا توجد ملفات ${meta.badge} مرفوعة بعد — اختر الإصدار ثم اضغط «رفع ملف».</p>`;
+      } catch (e) {
+        list.innerHTML = '<p class="text-xs text-rose-300 text-center py-6">تأكد من تشغيل ROMX.exe بالنسخة الجديدة لتفعيل الحفظ في Documents.</p>';
+      }
+      if (window.lucide) lucide.createIcons();
+    }
+
+    document.getElementById('logoHomeBtn')?.addEventListener('click', () => {
+      state.selectedTrack = null;
+      state.selectedDeviceId = null;
+      state.selectedProjectId = null;
+      render();
+    });
+    document.getElementById('closeMilestonesModalBtn')?.addEventListener('click', () => closeModal('milestonesModal'));
+    document.getElementById('closeProjectMdModalBtn')?.addEventListener('click', () => closeModal('projectMdModal'));
+    document.getElementById('closeReleasesModalBtn')?.addEventListener('click', () => closeModal('projectReleasesModal'));
+
+    document.getElementById('uploadReleaseInput')?.addEventListener('change', async e => {
+      const file = e.target.files[0];
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!file || !p) return;
+      showToast('جاري رفع وحفظ الإصدار...');
+      try {
+        const buf = await file.arrayBuffer();
+        const fileVer = extractVersionFromFilename(file.name);
+        const ver = fileVer || document.getElementById('releaseVersionSelect')?.value || 'v0.0.1';
+        const typeLabels = { patch: 'تحديث بسيط', minor: 'تحديث متوسط', major: 'تحديث ضخم', rebuild: 'إعادة بناء', new: 'إصدار جديد' };
+        const rTypeLabel = typeLabels[selectedReleaseType] || 'تحديث بسيط';
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/releases/upload?filename=${encodeURIComponent(file.name)}&version=${encodeURIComponent(ver)}&releaseType=${encodeURIComponent(rTypeLabel)}`, {
+          method: 'POST',
+          body: buf
+        });
+        if (!res.ok) throw new Error();
+        const d = await res.json();
+        if (d.version) {
+          p.lastVersion = d.version;
+          saveData();
+        }
+        showToast(`تم حفظ ${d.name} (${d.size_human}) في Documents`);
+        renderReleasesModal();
+      } catch (err) {
+        showToast('تعذر الرفع — تأكد من تشغيل ROMX.exe');
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    document.getElementById('openReleaseFolderBtn')?.addEventListener('click', async () => {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!p) return;
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/releases/open-folder`, { method: 'POST' });
+        const d = await res.json();
+        showToast('تم فتح مجلد الإصدارات: ' + d.path);
+      } catch (e) { showToast('يعمل فتح المجلد عند التشغيل عبر ROMX.exe'); }
+    });
+
+
+    // Bind static MD modal buttons ONCE (prevents duplicate/empty uploads!)
+    document.getElementById('addAutoMdBtn')?.addEventListener('click', () => {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!p) return;
+      p.mdFiles = p.mdFiles || [];
+      const nextNum = p.mdFiles.length + 1;
+      const fname = `v${nextNum}.md`;
+      p.mdFiles.push({ name: fname, content: `# ${p.name} — الإصدار ${nextNum}\n\nدوّن ملاحظات هذا الإصدار هنا.`, updatedAt: Date.now() });
+      state.selectedMdName = fname;
+      saveData();
+      showToast(`تم إنشاء ${fname}`);
+      closeModal('projectMdModal');
+      render();
+      openMdViewerPopup(p.id, fname);
+    });
+
+    document.getElementById('uploadMdInput')?.addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!file || !p) { e.target.value = ''; return; }
+      try {
+        const content = await file.text();
+        e.target.value = '';
+        p.mdFiles = p.mdFiles || [];
+        const nextNum = p.mdFiles.length + 1;
+        const fname = file.name.endsWith('.md') ? file.name : `v${nextNum}.md`;
+        const finalName = p.mdFiles.some(f => f.name === fname) ? `v${nextNum}_${fname}` : fname;
+        p.mdFiles.push({ name: finalName, content: content || `# ${finalName}\n`, updatedAt: Date.now() });
+        state.selectedMdName = finalName;
+        saveData();
+        showToast(`تم رفع ${finalName} بنجاح`);
+        renderProjectMdModal();
+        render();
+      } catch (err) {
+        e.target.value = '';
+        showToast('تعذر قراءة الملف');
+      }
+    });
+
+
+    // Project Image & Script Converter Handlers (Delegated + Direct)
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('#openProjectImageBtn')) {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        const inp = document.getElementById('projectImageUrlInput');
+        if (inp) inp.value = p?.image || '';
+        openModal('projectImageModal');
+      } else if (e.target.closest('#openScriptConverterBtn')) {
+        const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+        const nameInp = document.getElementById('convAppName');
+        if (nameInp && p) nameInp.value = p.name.replace(/[^a-zA-Z0-9_-]+/g, '_') || 'MyApp';
+        document.getElementById('convStatusMsg')?.classList.add('hidden');
+        openModal('scriptConverterModal');
+      }
+    });
+
+    document.getElementById('closeProjectImageBtn')?.addEventListener('click', () => closeModal('projectImageModal'));
+    document.getElementById('closeScriptConverterBtn')?.addEventListener('click', () => closeModal('scriptConverterModal'));
+
+    document.getElementById('saveProjectImageUrlBtn')?.addEventListener('click', () => {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      const url = document.getElementById('projectImageUrlInput')?.value.trim();
+      if (!p || !url) return;
+      p.image = url;
+      saveData();
+      closeModal('projectImageModal');
+      render();
+      showToast('تم تحديث صورة المشروع');
+    });
+
+    document.getElementById('uploadProjectImageInput')?.addEventListener('change', async e => {
+      const file = e.target.files?.[0];
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!file || !p) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/image/upload?filename=${encodeURIComponent(file.name)}`, {
+          method: 'POST',
+          body: buf
+        });
+        if (!res.ok) throw new Error();
+        const d = await res.json();
+        p.image = d.url;
+        saveData();
+        closeModal('projectImageModal');
+        render();
+        showToast('تم رفع وحفظ صورة المشروع');
+      } catch (err) {
+        // Fallback: DataURL if offline
+        const reader = new FileReader();
+        reader.onload = () => {
+          p.image = reader.result;
+          saveData();
+          closeModal('projectImageModal');
+          render();
+          showToast('تم حفظ الصورة');
+        };
+        reader.readAsDataURL(file);
+      } finally {
+        e.target.value = '';
+      }
+    });
+
+    document.getElementById('runBuildExeBtn')?.addEventListener('click', async () => {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      const scriptPath = document.getElementById('convScriptPath')?.value.trim();
+      const appName = document.getElementById('convAppName')?.value.trim() || 'MyApp';
+      const noConsole = document.getElementById('convNoConsole')?.checked ?? true;
+      const msg = document.getElementById('convStatusMsg');
+      if (!p || !scriptPath) { showToast('أدخل مسار ملف .py أولاً'); return; }
+      msg.classList.remove('hidden');
+      msg.textContent = 'جاري بناء ملف EXE عبر PyInstaller (قد يستغرق دقيقة)...';
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/build-exe`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scriptPath, appName, noConsole })
+        });
+        const d = await res.json();
+        if (!res.ok) { msg.textContent = d.detail || 'فشل البناء'; return; }
+        msg.textContent = `تم بناء ${d.name} بنجاح وحفظه في إصدارات المشروع!`;
+        showToast(`تم بناء ${d.name} ✓`);
+      } catch (e) { msg.textContent = 'يعمل البناء المباشر عند تشغيل ROMX.exe'; }
+    });
+
+    document.getElementById('runPrepareApkBtn')?.addEventListener('click', async () => {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      const scriptPath = document.getElementById('convScriptPath')?.value.trim();
+      const appName = document.getElementById('convAppName')?.value.trim() || 'MyAndroidApp';
+      const packageName = document.getElementById('convPkgName')?.value.trim() || 'com.romx.myapp';
+      const msg = document.getElementById('convStatusMsg');
+      if (!p || !scriptPath) { showToast('أدخل مسار ملف .py أولاً'); return; }
+      msg.classList.remove('hidden');
+      msg.textContent = 'جاري تجهيز حزمة الأندرويد (Buildozer + GitHub APK Action)...';
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/prepare-apk`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ scriptPath, appName, packageName })
+        });
+        const d = await res.json();
+        if (!res.ok) { msg.textContent = d.detail || 'فشل التجهيز'; return; }
+        msg.textContent = d.message;
+        showToast('تم تجهيز حزمة APK في الإصدارات ✓');
+      } catch (e) { msg.textContent = 'يعمل التجهيز عند تشغيل ROMX.exe'; }
+    });
+
+    renderAccList();
+    attachDynamicHandlers();
+  </script>
+
+  <!-- Modal: Zero-Data-Loss Backup & ADB Inspector -->
+  <div id="backupModal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/80 p-4 modal-backdrop">
+    <div class="panel rounded-2xl w-full max-w-lg p-6 space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="shield-check" class="w-4 h-4 text-amber-400"></i>
+          حماية البيانات والنسخ الاحتياطي + ADB
+        </h3>
+        <button id="closeBackupModalBtn" class="p-1 text-slate-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+      </div>
+      <p class="text-xs text-slate-400 leading-relaxed">
+        جميع مشاريعك وملفات <span class="font-mono text-cyan-300">.md</span> محفوظة تلقائياً على القرص داخل <span class="font-mono text-slate-300" dir="ltr">ROM_Data/Private_Workspace</span> وتتزامن بين الكمبيوتر والهاتف دون ضياع.
+      </p>
+
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        <button id="createBackupBtn" type="button" class="btn-spring py-2.5 px-3 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold flex items-center justify-center gap-1.5">
+          <i data-lucide="archive" class="w-4 h-4"></i> إنشاء نسخة ZIP الآن
+        </button>
+        <button id="exportJsonBtn" type="button" class="btn-spring py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5">
+          <i data-lucide="download" class="w-4 h-4 text-cyan-400"></i> تصدير JSON فوري
+        </button>
+      </div>
+
+      <div class="space-y-1.5">
+        <div class="text-xs font-bold text-slate-300">النسخ الاحتياطية المحفوظة على القرص:</div>
+        <div id="backupListBox" class="space-y-1.5 max-h-36 overflow-y-auto text-xs bg-slate-950 border border-slate-800 rounded-xl p-2.5"></div>
+      </div>
+
+      <div class="pt-2 border-t border-slate-800 space-y-2">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-slate-300 flex items-center gap-1.5"><i data-lucide="usb" class="w-3.5 h-3.5 text-emerald-400"></i> أجهزة ADB المتصلة بالكمبيوتر</span>
+          <button id="refreshAdbBtn" type="button" class="text-[11px] font-bold text-cyan-400 hover:text-cyan-300">فحص الآن</button>
+        </div>
+        <div id="adbDevicesBox" class="text-xs bg-slate-950 border border-slate-800 rounded-xl p-2.5 text-slate-400">اضغط «فحص الآن» لاكتشاف الهواتف المتصلة عبر USB.</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadBackupList() {
+      const box = document.getElementById('backupListBox');
+      if (!box) return;
+      try {
+        const res = await fetch('/api/backup/list');
+        if (!res.ok) throw new Error();
+        const data = await res.json();
+        box.innerHTML = data.backups.length
+          ? data.backups.map(b => `
+              <div class="flex items-center justify-between gap-2 p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+                <span class="font-mono text-[11px] text-slate-200 truncate" dir="ltr">${escapeHtml(b.name)}</span>
+                <div class="flex items-center gap-2 shrink-0">
+                  <span class="text-[10px] text-slate-400">${escapeHtml(b.size_human)}</span>
+                  <a href="/api/backup/download/${encodeURIComponent(b.name)}" class="px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-300 font-bold text-[10px]">تحميل</a>
+                </div>
+              </div>
+            `).join('')
+          : '<p class="text-slate-500 text-center py-2">لا توجد نسخ احتياطية بعد — اضغط «إنشاء نسخة ZIP الآن».</p>';
+      } catch (e) {
+        box.innerHTML = '<p class="text-slate-500 text-center py-2">يعمل النسخ الاحتياطي على القرص عند تشغيل ROMX.exe.</p>';
+      }
+    }
+
+    async function refreshAdbDevices() {
+      const box = document.getElementById('adbDevicesBox');
+      if (!box) return;
+      box.textContent = 'جاري فحص منافذ USB...';
+      try {
+        const res = await fetch('/api/adb/devices');
+        const data = await res.json();
+        if (!data.available) {
+          box.innerHTML = '<span class="text-amber-300">أداة adb غير موجودة في مسار النظام (PATH).</span>';
+          return;
+        }
+        box.innerHTML = data.devices.length
+          ? data.devices.map(d => `<div class="flex justify-between text-slate-200" dir="ltr"><span>${escapeHtml(d.model || d.codename || d.serial)}</span><span class="text-emerald-400 font-bold">${escapeHtml(d.status)}</span></div>`).join('')
+          : '<span class="text-slate-500">لا يوجد أي هاتف متصل بوضع تصحيح USB حالياً.</span>';
+      } catch (e) {
+        box.textContent = 'تعذر فحص ADB.';
+      }
+    }
+
+    document.getElementById('openBackupModalBtn')?.addEventListener('click', () => {
+      loadBackupList();
+      openModal('backupModal');
+    });
+    document.getElementById('closeBackupModalBtn')?.addEventListener('click', () => closeModal('backupModal'));
+    document.getElementById('refreshAdbBtn')?.addEventListener('click', refreshAdbDevices);
+    document.getElementById('createBackupBtn')?.addEventListener('click', async () => {
+      try {
+        await fetch('/api/state', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(state.data) });
+        const res = await fetch('/api/backup/create', { method: 'POST' });
+        const d = await res.json();
+        showToast(`تم إنشاء النسخة الاحتياطية: ${d.name}`);
+        loadBackupList();
+      } catch (e) { showToast('يعمل إنشاء ZIP عند تشغيل ROMX.exe'); }
+    });
+    document.getElementById('exportJsonBtn')?.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(state.data, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `romx_studio_export_${new Date().toISOString().slice(0,10)}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      showToast('تم تصدير ملف JSON');
+    });
+
+    // === Per-Project Isolated PDF Modal Logic ===
+    async function renderProjectPdfModal() {
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!p) return;
+      const titleEl = document.getElementById('projectPdfModalTitle');
+      if (titleEl) titleEl.textContent = `ملفات PDF — ${p.name}`;
+      const list = document.getElementById('projectPdfModalList');
+      if (!list) return;
+      list.innerHTML = '<div class="text-xs text-slate-400 py-4 text-center">جاري تحميل ملفات PDF...</div>';
+      try {
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/pdfs/list`);
+        const data = await res.json();
+        const pdfs = data.pdfs || [];
+        list.innerHTML = pdfs.length ? pdfs.map(f => `
+          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+            <div class="min-w-0">
+              <div class="text-xs font-extrabold text-rose-300 font-mono truncate" dir="ltr">${escapeHtml(f.name)}</div>
+              <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(f.size_human)} • ${formatRelativeTime(f.updatedAt)}</div>
+            </div>
+            <div class="flex items-center gap-1.5">
+              <a href="${f.viewUrl}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-[11px] font-bold text-cyan-200">معاينة</a>
+              <button data-share-pdf="${escapeHtml(f.name)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-[11px] font-bold text-emerald-300">مشاركة</button>
+              <button data-disk-pdf="${escapeHtml(f.name)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200">المسار</button>
+              <button data-del-pdf="${escapeHtml(f.name)}" type="button" class="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-[11px] font-bold text-rose-300 hover:text-white">حذف</button>
+            </div>
+          </div>
+        `).join('') : '<div class="text-xs text-slate-500 py-8 text-center">لا توجد ملفات PDF لهذا المشروع بعد. ارفع ملف PDF خاصاً به من الأعلى.</div>';
+
+        list.querySelectorAll('[data-share-pdf]').forEach(b => b.addEventListener('click', () => shareProjectFile(p, b.dataset.sharePdf, 'pdf')));
+        list.querySelectorAll('[data-disk-pdf]').forEach(b => b.addEventListener('click', () => openExactFileOnDisk(p, b.dataset.diskPdf, 'pdf')));
+        list.querySelectorAll('[data-del-pdf]').forEach(b => b.addEventListener('click', async () => {
+          const fname = b.dataset.delPdf;
+          if (!confirm(`حذف ملف PDF "${fname}"؟`)) return;
+          await fetch(`/api/projects/${encodeURIComponent(p.id)}/pdfs/${encodeURIComponent(fname)}`, { method: 'DELETE' });
+          showToast(`تم حذف ${fname}`);
+          renderProjectPdfModal();
+        }));
+      } catch (e) {
+        list.innerHTML = '<div class="text-xs text-rose-400 py-4 text-center">يعمل رفع ومعاينة PDF عند تشغيل الخادم المحلي</div>';
+      }
+    }
+
+    // Event delegation fallback so PDF modal ALWAYS opens even after dynamic re-renders
+    document.addEventListener('click', (e) => {
+      if (e.target.closest('#openProjectPdfModalBtn')) {
+        renderProjectPdfModal();
+        openModal('projectPdfModal');
+      }
+    });
+
+    document.getElementById('closeProjectPdfModalBtn')?.addEventListener('click', () => closeModal('projectPdfModal'));
+    document.getElementById('uploadPdfInput')?.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      const p = state.data.projects.find(x => x.id === state.selectedProjectId);
+      if (!file || !p) return;
+      try {
+        const buf = await file.arrayBuffer();
+        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/pdfs/upload?filename=${encodeURIComponent(file.name)}`, {
+          method: 'POST',
+          body: buf
+        });
+        if (res.ok) {
+          showToast(`تم رفع ${file.name} في مجلد المشروع المستقل`);
+          renderProjectPdfModal();
+        } else {
+          showToast('فشل رفع ملف PDF');
+        }
+      } catch (err) { showToast('تعذر الاتصال بالخادم'); }
+      e.target.value = '';
+    });
+
+    document.getElementById('allMdProjectFilter')?.addEventListener('change', renderAllMdHub);
+
+    // === Helpful Keyboard Shortcuts (Ctrl+K search, Ctrl+N new) ===
+    document.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        const inp = document.getElementById('homeSearchInput') || document.getElementById('allMdSearch');
+        if (inp) { inp.focus(); inp.select(); }
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
+        e.preventDefault();
+        openModal('wizardModal');
+      }
+    });
+  </script>
+
+</body>
+</html>
