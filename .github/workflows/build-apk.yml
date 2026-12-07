@@ -9,15 +9,16 @@ jobs:
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake
+          sudo apt-get install -y git zip unzip openjdk-17-jdk python3-pip autoconf libtool pkg-config zlib1g-dev libncurses5-dev libncursesw5-dev libtinfo5 cmake libffi-dev libssl-dev automake lld
       - name: Install Buildozer
         run: |
           pip3 install --upgrade pip
-          pip3 install --upgrade buildozer cython==0.29.36
-      - name: Build APK
+          pip3 install --upgrade buildozer "cython<3" "setuptools<70"
+      - name: Accept SDK License & Build APK
         working-directory: android_apk
         run: |
-          yes | buildozer android debug
+          grep -q "android.accept_sdk_license" buildozer.spec || echo "android.accept_sdk_license = True" >> buildozer.spec
+          buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
           name: romx-studio-apk
