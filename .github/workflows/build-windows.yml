@@ -19,7 +19,7 @@ jobs:
           pip install -r requirements.txt pyinstaller
       - name: Build ROMX.exe, update.exe, and ROMX_Setup.exe
         run: |
-          pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name ROMX --add-data "index.html;." --add-data "manifest.json;." --add-data "sw.js;." --add-data "icon-192.png;." --add-data "icon-512.png;." --add-data "icon.ico;." --add-data "assets;assets" launcher.py
+          pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name ROMX --add-data "index.html;." --add-data "mobile.html;." --add-data "manifest.json;." --add-data "sw.js;." --add-data "icon-192.png;." --add-data "icon-512.png;." --add-data "icon.ico;." --add-data "assets;assets" launcher.py
           pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name update update.py
           pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name ROMX_Setup --add-data "dist\ROMX.exe;." --add-data "dist\update.exe;." --add-data "icon.ico;." --add-data "assets;assets" --add-data "chrome_extension;chrome_extension" installer_gui.py
       - name: Upload ROMX_Setup.exe Artifact
