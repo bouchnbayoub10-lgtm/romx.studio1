@@ -14,10 +14,16 @@ jobs:
         run: |
           pip3 install --upgrade pip
           pip3 install --upgrade buildozer "cython<3" "setuptools<70"
-      - name: Accept SDK License & Build APK
+      - name: Configure Spec & Build APK
         working-directory: android_apk
         run: |
-          grep -q "android.accept_sdk_license" buildozer.spec || echo "android.accept_sdk_license = True" >> buildozer.spec
+          cat << 'EOF' >> buildozer.spec
+          android.api = 33
+          android.minapi = 21
+          android.ndk = 25b
+          android.build_tools = 33.0.2
+          android.accept_sdk_license = True
+          EOF
           buildozer -v android debug
       - uses: actions/upload-artifact@v4
         with:
