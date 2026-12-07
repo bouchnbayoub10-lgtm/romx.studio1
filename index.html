@@ -178,6 +178,16 @@
       box-shadow: 0 0 38px -4px rgba(16, 185, 129, 0.72);
     }
 
+  
+    /* Mobile-First Responsive Polish */
+    html, body { overflow-x: hidden; max-width: 100%; -webkit-tap-highlight-color: transparent; }
+    @media (max-width: 640px) {
+      main { padding-bottom: 6.5rem !important; }
+      .panel { padding: 1rem !important; border-radius: 1rem !important; }
+      .modal-backdrop > div { max-width: 96vw !important; max-height: 90vh !important; overflow-y: auto !important; }
+      button, .btn-spring, select, input { min-height: 38px; }
+    }
+
   </style>
 </head>
 <body class="min-h-screen flex flex-col pb-24">
@@ -3139,7 +3149,158 @@
       showToast('تم تصدير ملف JSON');
     });
 
-    // === Per-Project Isolated PDF Modal Logic ===
+    // === Offline IndexedDB Vault (<= 10 MB files) & Auto-Sync Engine ===
+    const MAX_SYNC_BYTES = 10 * 1024 * 1024;
+    const RomxVault = {
+      dbPromise: null,
+      open() {
+        if (this.dbPromise) return this.dbPromise;
+        this.dbPromise = new Promise((resolve, reject) => {
+          const req = indexedDB.open('ROMX_OFFLINE_DB', 1);
+          req.onupgradeneeded = () => {
+            const db = req.result;
+            if (!db.objectStoreNames.contains('files')) {
+              db.createObjectStore('files', { keyPath: 'key' });
+            }
+          };
+          req.onsuccess = () => resolve(req.result);
+          req.onerror = () => reject(req.error);
+        });
+        return this.dbPromise;
+      },
+      async putFile(rec) {
+        const db = await this.open();
+        return new Promise((resolve, reject) => {
+          const tx = db.transaction('files', 'readwrite');
+          tx.objectStore('files').put(rec);
+          tx.oncomplete = () => resolve(true);
+          tx.onerror = () => reject(tx.error);
+        });
+      },
+      async getProjectFiles(projectId, fileType = 'pdf') {
+        const db = await this.open();
+        return new Promise((resolve) => {
+          const tx = db.transaction('files', 'readonly');
+          const req = tx.objectStore('files').getAll();
+          req.onsuccess = () => {
+            const all = req.result || [];
+            resolve(all.filter(x => x.projectId === projectId && x.fileType === fileType));
+          };
+          req.onerror = () => resolve([]);
+        });
+      },
+      async getAllFiles() {
+        const db = await this.open();
+        return new Promise((resolve) => {
+          const tx = db.transaction('files', 'readonly');
+          const req = tx.objectStore('files').getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+      },
+      async deleteFile(key) {
+        const db = await this.open();
+        return new Promise((resolve) => {
+          const tx = db.transaction('files', 'readwrite');
+          tx.objectStore('files').delete(key);
+          tx.oncomplete = () => resolve(true);
+        });
+      }
+    };
+
+    function getSyncBaseUrl() {
+      if (window.location.protocol.startsWith('http') && !['127.0.0.1', 'localhost'].includes(window.location.hostname)) {
+        return ''; // Already connected to PC/Web server directly
+      }
+      if (window.RomxAndroid && typeof window.RomxAndroid.getPcUrl === 'function') {
+        const u = window.RomxAndroid.getPcUrl();
+        if (u) return u.replace(/\/$/, '');
+      }
+      const saved = localStorage.getItem('romx_pc_url') || '';
+      return saved.replace(/\/$/, '');
+    }
+
+    function arrayBufferToBase64(buf) {
+      const bytes = new Uint8Array(buf);
+      let bin = '';
+      for (let i = 0; i < bytes.length; i += 8192) {
+        bin += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+      }
+      return btoa(bin);
+    }
+
+    function base64ToBlobUrl(b64, mime = 'application/pdf') {
+      const bin = atob(b64);
+      const arr = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i);
+      return URL.createObjectURL(new Blob([arr], { type: mime }));
+    }
+
+    let syncInProgress = false;
+    async function autoSyncWithPc(silent = true) {
+      if (syncInProgress) return;
+      const base = getSyncBaseUrl();
+      if (!base && window.location.protocol === 'file:') return;
+      syncInProgress = true;
+      try {
+        const ctrl = new AbortController();
+        const tid = setTimeout(() => ctrl.abort(), 3000);
+        const stRes = await fetch(`${base}/api/sync/status`, { signal: ctrl.signal });
+        clearTimeout(tid);
+        if (!stRes.ok) throw new Error('offline');
+
+        // 1. Push phone edits + small files (<= 10 MB) to PC
+        const localFiles = await RomxVault.getAllFiles();
+        await fetch(`${base}/api/sync/push`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            projects: state.data.projects || [],
+            devices: state.data.devices || [],
+            smallFiles: localFiles.map(f => ({
+              projectId: f.projectId,
+              fileType: f.fileType,
+              name: f.name,
+              updatedAt: f.updatedAt,
+              contentB64: f.contentB64
+            }))
+          })
+        });
+
+        // 2. Pull latest PC state + small files (<= 10 MB) to phone
+        const bRes = await fetch(`${base}/api/sync/bundle?includeFiles=1`);
+        if (bRes.ok) {
+          const bundle = await bRes.json();
+          if (bundle.state && Array.isArray(bundle.state.projects)) {
+            state.data = normalizeDataTimestamps(bundle.state);
+            try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (_) {}
+          }
+          for (const sf of (bundle.smallFiles || [])) {
+            await RomxVault.putFile({
+              key: `${sf.projectId}:${sf.fileType}:${sf.name}`,
+              projectId: sf.projectId,
+              fileType: sf.fileType,
+              name: sf.name,
+              size: sf.size,
+              updatedAt: sf.updatedAt,
+              contentB64: sf.contentB64
+            });
+          }
+          render();
+          if (!silent) showToast('تمت المزامنة الثنائية مع الكمبيوتر بنجاح ✓');
+        }
+      } catch (_) {
+        if (!silent) showToast('الكمبيوتر غير متصل حالياً — يعمل التطبيق محلياً على الهاتف');
+      } finally {
+        syncInProgress = false;
+      }
+    }
+
+    window.romxTriggerSync = () => autoSyncWithPc(false);
+    setTimeout(() => autoSyncWithPc(true), 1200);
+    setInterval(() => autoSyncWithPc(true), 30000);
+
+    // === Per-Project Isolated PDF Modal Logic (Online + Offline Phone Vault) ===
     async function renderProjectPdfModal() {
       const p = state.data.projects.find(x => x.id === state.selectedProjectId);
       if (!p) return;
@@ -3148,37 +3309,54 @@
       const list = document.getElementById('projectPdfModalList');
       if (!list) return;
       list.innerHTML = '<div class="text-xs text-slate-400 py-4 text-center">جاري تحميل ملفات PDF...</div>';
-      try {
-        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/pdfs/list`);
-        const data = await res.json();
-        const pdfs = data.pdfs || [];
-        list.innerHTML = pdfs.length ? pdfs.map(f => `
-          <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/90 border border-slate-800">
-            <div class="min-w-0">
-              <div class="text-xs font-extrabold text-rose-300 font-mono truncate" dir="ltr">${escapeHtml(f.name)}</div>
-              <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(f.size_human)} • ${formatRelativeTime(f.updatedAt)}</div>
-            </div>
-            <div class="flex items-center gap-1.5">
-              <a href="${f.viewUrl}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-[11px] font-bold text-cyan-200">معاينة</a>
-              <button data-share-pdf="${escapeHtml(f.name)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-[11px] font-bold text-emerald-300">مشاركة</button>
-              <button data-disk-pdf="${escapeHtml(f.name)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200">المسار</button>
-              <button data-del-pdf="${escapeHtml(f.name)}" type="button" class="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-[11px] font-bold text-rose-300 hover:text-white">حذف</button>
-            </div>
-          </div>
-        `).join('') : '<div class="text-xs text-slate-500 py-8 text-center">لا توجد ملفات PDF لهذا المشروع بعد. ارفع ملف PDF خاصاً به من الأعلى.</div>';
 
-        list.querySelectorAll('[data-share-pdf]').forEach(b => b.addEventListener('click', () => shareProjectFile(p, b.dataset.sharePdf, 'pdf')));
-        list.querySelectorAll('[data-disk-pdf]').forEach(b => b.addEventListener('click', () => openExactFileOnDisk(p, b.dataset.diskPdf, 'pdf')));
-        list.querySelectorAll('[data-del-pdf]').forEach(b => b.addEventListener('click', async () => {
-          const fname = b.dataset.delPdf;
-          if (!confirm(`حذف ملف PDF "${fname}"؟`)) return;
-          await fetch(`/api/projects/${encodeURIComponent(p.id)}/pdfs/${encodeURIComponent(fname)}`, { method: 'DELETE' });
-          showToast(`تم حذف ${fname}`);
-          renderProjectPdfModal();
+      let pdfs = [];
+      let isOffline = false;
+      const base = getSyncBaseUrl();
+      try {
+        if (window.location.protocol === 'file:' && !base) throw new Error('local');
+        const res = await fetch(`${base}/api/projects/${encodeURIComponent(p.id)}/pdfs/list`);
+        if (!res.ok) throw new Error('err');
+        const data = await res.json();
+        pdfs = (data.pdfs || []).map(f => ({ ...f, viewUrl: base + f.viewUrl, offline: false }));
+      } catch (_) {
+        isOffline = true;
+        const cached = await RomxVault.getProjectFiles(p.id, 'pdf');
+        pdfs = cached.map(f => ({
+          name: f.name,
+          size_human: ((f.size || 0) / 1024).toFixed(1) + ' KB',
+          updatedAt: f.updatedAt,
+          viewUrl: base64ToBlobUrl(f.contentB64, 'application/pdf'),
+          offline: true,
+          key: f.key
         }));
-      } catch (e) {
-        list.innerHTML = '<div class="text-xs text-rose-400 py-4 text-center">يعمل رفع ومعاينة PDF عند تشغيل الخادم المحلي</div>';
       }
+
+      list.innerHTML = pdfs.length ? pdfs.map(f => `
+        <div class="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-900/90 border border-slate-800">
+          <div class="min-w-0">
+            <div class="text-xs font-extrabold text-rose-300 font-mono truncate" dir="ltr">${escapeHtml(f.name)}</div>
+            <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(f.size_human)} • ${formatRelativeTime(f.updatedAt)} ${f.offline ? '• 📱 نسخة الهاتف' : ''}</div>
+          </div>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <a href="${f.viewUrl}" target="_blank" class="px-2.5 py-1.5 rounded-lg bg-cyan-500/20 hover:bg-cyan-500/35 text-[11px] font-bold text-cyan-200">معاينة</a>
+            ${!isOffline ? `<button data-share-pdf="${escapeHtml(f.name)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/40 text-[11px] font-bold text-emerald-300">مشاركة</button>` : ''}
+            ${!isOffline ? `<button data-disk-pdf="${escapeHtml(f.name)}" type="button" class="px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-[11px] font-bold text-slate-200">المسار</button>` : ''}
+            <button data-del-pdf="${escapeHtml(f.name)}" data-pdf-key="${escapeHtml(f.key || '')}" type="button" class="px-2 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-600 text-[11px] font-bold text-rose-300 hover:text-white">حذف</button>
+          </div>
+        </div>
+      `).join('') : '<div class="text-xs text-slate-500 py-8 text-center">لا توجد ملفات PDF لهذا المشروع بعد. ارفع ملف PDF خاصاً به من الأعلى.</div>';
+
+      list.querySelectorAll('[data-share-pdf]').forEach(b => b.addEventListener('click', () => shareProjectFile(p, b.dataset.sharePdf, 'pdf')));
+      list.querySelectorAll('[data-disk-pdf]').forEach(b => b.addEventListener('click', () => openExactFileOnDisk(p, b.dataset.diskPdf, 'pdf')));
+      list.querySelectorAll('[data-del-pdf]').forEach(b => b.addEventListener('click', async () => {
+        const fname = b.dataset.delPdf;
+        if (!confirm(`حذف ملف PDF "${fname}"؟`)) return;
+        await RomxVault.deleteFile(`${p.id}:pdf:${fname}`);
+        try { await fetch(`${base}/api/projects/${encodeURIComponent(p.id)}/pdfs/${encodeURIComponent(fname)}`, { method: 'DELETE' }); } catch (_) {}
+        showToast(`تم حذف ${fname}`);
+        renderProjectPdfModal();
+      }));
     }
 
     // Event delegation fallback so PDF modal ALWAYS opens even after dynamic re-renders
@@ -3194,19 +3372,33 @@
       const file = e.target.files?.[0];
       const p = state.data.projects.find(x => x.id === state.selectedProjectId);
       if (!file || !p) return;
+      const buf = await file.arrayBuffer();
+      if (buf.byteLength <= MAX_SYNC_BYTES) {
+        await RomxVault.putFile({
+          key: `${p.id}:pdf:${file.name}`,
+          projectId: p.id,
+          fileType: 'pdf',
+          name: file.name,
+          size: buf.byteLength,
+          updatedAt: Date.now(),
+          contentB64: arrayBufferToBase64(buf)
+        });
+      }
+      const base = getSyncBaseUrl();
       try {
-        const buf = await file.arrayBuffer();
-        const res = await fetch(`/api/projects/${encodeURIComponent(p.id)}/pdfs/upload?filename=${encodeURIComponent(file.name)}`, {
+        const res = await fetch(`${base}/api/projects/${encodeURIComponent(p.id)}/pdfs/upload?filename=${encodeURIComponent(file.name)}`, {
           method: 'POST',
           body: buf
         });
         if (res.ok) {
-          showToast(`تم رفع ${file.name} في مجلد المشروع المستقل`);
-          renderProjectPdfModal();
+          showToast(`تم حفظ ${file.name} على الكمبيوتر والهاتف ✓`);
         } else {
-          showToast('فشل رفع ملف PDF');
+          showToast(`تم حفظ ${file.name} على الهاتف (سيُرفع للكمبيوتر تلقائياً)`);
         }
-      } catch (err) { showToast('تعذر الاتصال بالخادم'); }
+      } catch (_) {
+        showToast(`تم حفظ ${file.name} على الهاتف (سيُزامن مع الكمبيوتر تلقائياً)`);
+      }
+      renderProjectPdfModal();
       e.target.value = '';
     });
 

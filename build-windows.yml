@@ -1,0 +1,32 @@
+name: Build Windows Installer (ROMX_Setup.exe)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+      - name: Build ROMX.exe, update.exe, and ROMX_Setup.exe
+        run: |
+          pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name ROMX --add-data "index.html;." --add-data "manifest.json;." --add-data "sw.js;." --add-data "icon-192.png;." --add-data "icon-512.png;." --add-data "icon.ico;." --add-data "assets;assets" launcher.py
+          pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name update update.py
+          pyinstaller --noconfirm --onefile --noconsole --icon icon.ico --name ROMX_Setup --add-data "dist\ROMX.exe;." --add-data "dist\update.exe;." --add-data "icon.ico;." --add-data "assets;assets" --add-data "chrome_extension;chrome_extension" installer_gui.py
+      - name: Upload ROMX_Setup.exe Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ROMX_Setup_Windows
+          path: |
+            dist/ROMX_Setup.exe
+            dist/ROMX.exe
+            dist/update.exe

@@ -477,7 +477,8 @@ def update_from_github(payload: GithubUpdateReq):
 
     base_url = f"https://raw.githubusercontent.com/{repo}/{payload.branch}"
     updated = []
-    for fname in ["index.html", "server.py", "manifest.json", "sw.js"]:
+    (APP_ROOT / "assets").mkdir(parents=True, exist_ok=True)
+    for fname in ["index.html", "server.py", "manifest.json", "sw.js", "assets/track_android.jpg", "assets/track_windows.jpg", "assets/track_rom.jpg", "assets/track_code.jpg"]:
         try:
             with urllib.request.urlopen(f"{base_url}/{fname}", timeout=10) as resp:
                 (APP_ROOT / fname).write_bytes(resp.read())
@@ -1421,8 +1422,11 @@ def share_project_file(project_id: str, payload: ShareFileReq):
 
 
 # ==========================================
-# PC <-> Phone Synchronization & Web-Port API
+# PC <-> Phone Auto-Sync (Projects, MD & Small Files <= 10 MB)
 # ==========================================
+MAX_SYNC_FILE_BYTES = 10 * 1024 * 1024  # 10 MB
+
+
 @app.get("/api/sync/status")
 def sync_status():
     lan_ip = get_lan_ip()
@@ -1444,30 +1448,59 @@ def sync_status():
         "projectsCount": projects_count,
         "devicesCount": devices_count,
         "lastSavedAt": last_saved,
+        "maxSyncFileBytes": MAX_SYNC_FILE_BYTES,
         "serverTime": int(time.time() * 1000),
     }
 
 
 @app.get("/api/sync/bundle")
-def sync_bundle():
+def sync_bundle(includeFiles: int = 1):
+    """Return full state + all small files (<= 10 MB) per project for offline phone storage."""
+    import base64
     require_private_mode()
     data = json.loads(STATE_FILE.read_text(encoding="utf-8")) if STATE_FILE.exists() else {"projects": [], "devices": []}
     project_files = {}
+    small_files = []
     for proj in data.get("projects", []):
-        pdirs = get_project_dirs(proj.get("slug") or proj.get("id") or "project")
+        pid = proj.get("id") or proj.get("slug") or "project"
+        pdirs = get_project_dirs(proj.get("slug") or pid)
         pslug = str(pdirs["slug"])
-        project_files[proj.get("id", pslug)] = {
+        project_files[pid] = {
             "slug": pslug,
             "mdCount": len(list(pdirs["md"].glob("*.md"))),
             "pdfCount": len(list(pdirs["pdf"].glob("*.pdf"))),
             "releaseCount": len([f for f in pdirs["releases"].iterdir() if f.is_file() and f.name != "releases_meta.json"]),
         }
-    return {"state": data, "projectFiles": project_files, "serverTime": int(time.time() * 1000)}
+        if includeFiles:
+            for ftype, folder in (("pdf", pdirs["pdf"]), ("release", pdirs["releases"])):
+                if not folder.exists():
+                    continue
+                for f in folder.iterdir():
+                    if not f.is_file() or f.name == "releases_meta.json":
+                        continue
+                    sz = f.stat().st_size
+                    if sz <= MAX_SYNC_FILE_BYTES:
+                        small_files.append({
+                            "projectId": pid,
+                            "projectSlug": pslug,
+                            "fileType": ftype,
+                            "name": f.name,
+                            "size": sz,
+                            "updatedAt": int(f.stat().st_mtime * 1000),
+                            "contentB64": base64.b64encode(f.read_bytes()).decode("ascii"),
+                        })
+    return {
+        "state": data,
+        "projectFiles": project_files,
+        "smallFiles": small_files,
+        "serverTime": int(time.time() * 1000),
+    }
 
 
 @app.post("/api/sync/push")
 async def sync_push(request: Request):
-    """Merge incoming mobile/web state into studio_state.json keeping newest updatedAt per item."""
+    """Merge incoming mobile/web state and small files (<= 10 MB) into PC storage."""
+    import base64
     require_private_mode()
     incoming = await request.json()
     if not isinstance(incoming, dict) or "projects" not in incoming:
@@ -1484,7 +1517,6 @@ async def sync_push(request: Request):
             curr_map[pid] = inc_p
         else:
             cur_p = curr_map[pid]
-            # Merge MD files by newest updatedAt
             md_map = {m.get("name"): m for m in cur_p.get("mdFiles", []) if m.get("name")}
             for inc_m in inc_p.get("mdFiles", []):
                 mname = inc_m.get("name")
@@ -1492,10 +1524,7 @@ async def sync_push(request: Request):
                     continue
                 if mname not in md_map or (inc_m.get("updatedAt", 0) >= md_map[mname].get("updatedAt", 0)):
                     md_map[mname] = inc_m
-            if (inc_p.get("updatedAt", 0) >= cur_p.get("updatedAt", 0)):
-                merged = dict(inc_p)
-            else:
-                merged = dict(cur_p)
+            merged = dict(inc_p) if (inc_p.get("updatedAt", 0) >= cur_p.get("updatedAt", 0)) else dict(cur_p)
             merged["mdFiles"] = list(md_map.values())
             curr_map[pid] = merged
 
@@ -1505,7 +1534,36 @@ async def sync_push(request: Request):
 
     _atomic_write_json(STATE_FILE, current)
     _sync_md_files_to_disk(current)
-    return {"status": "synced", "projectsCount": len(current["projects"]), "serverTime": int(time.time() * 1000)}
+
+    # Sync small files (<= 10 MB) pushed from phone
+    synced_files = 0
+    for sf in incoming.get("smallFiles", []):
+        try:
+            pid = sf.get("projectId") or sf.get("projectSlug")
+            fname = Path(sf.get("name", "")).name
+            ftype = sf.get("fileType", "pdf")
+            b64 = sf.get("contentB64", "")
+            if not pid or not fname or not b64:
+                continue
+            raw = base64.b64decode(b64)
+            if len(raw) > MAX_SYNC_FILE_BYTES:
+                continue
+            pdirs = get_project_dirs(pid)
+            dest_dir = pdirs["pdf"] if ftype == "pdf" else pdirs["releases"]
+            target = safe_resolve(dest_dir, fname)
+            inc_ts = sf.get("updatedAt", 0) / 1000.0
+            if not target.exists() or inc_ts >= target.stat().st_mtime:
+                target.write_bytes(raw)
+                synced_files += 1
+        except Exception:
+            continue
+
+    return {
+        "status": "synced",
+        "projectsCount": len(current["projects"]),
+        "syncedFiles": synced_files,
+        "serverTime": int(time.time() * 1000),
+    }
 
 
 @app.get("/api/mobile/apk-kit")
