@@ -1,0 +1,62 @@
+[
+  {
+    "id": "dark",
+    "name": "الداكن الافتراضي (Dark)",
+    "bg": "#080b10",
+    "accent": "#06b6d4"
+  },
+  {
+    "id": "night",
+    "name": "الوضع الليلي (Night OLED)",
+    "bg": "#000000",
+    "accent": "#38bdf8"
+  },
+  {
+    "id": "sunset",
+    "name": "غروب الشمس (Sunset)",
+    "bg": "#1f0c08",
+    "accent": "#f97316"
+  },
+  {
+    "id": "stars",
+    "name": "النجوم (Starfield)",
+    "bg": "#050816",
+    "accent": "#818cf8"
+  },
+  {
+    "id": "moon",
+    "name": "القمر (Lunar)",
+    "bg": "#0b1021",
+    "accent": "#cbd5e1"
+  },
+  {
+    "id": "roses",
+    "name": "الأزهار والورد (Roses)",
+    "bg": "#1a0812",
+    "accent": "#fb7185"
+  },
+  {
+    "id": "spring",
+    "name": "الربيع (Spring)",
+    "bg": "#071710",
+    "accent": "#34d399"
+  },
+  {
+    "id": "winter",
+    "name": "الشتاء (Winter)",
+    "bg": "#07131e",
+    "accent": "#67e8f9"
+  },
+  {
+    "id": "cyber",
+    "name": "نيون سيبراني (Cyber)",
+    "bg": "#0d0618",
+    "accent": "#d946ef"
+  },
+  {
+    "id": "aurora",
+    "name": "الشفق القطبي (Aurora)",
+    "bg": "#051414",
+    "accent": "#2dd4bf"
+  }
+]

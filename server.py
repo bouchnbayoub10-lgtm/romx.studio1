@@ -147,7 +147,7 @@ def format_bytes(size: int) -> str:
 
 ensure_workspace_structure()
 
-app = FastAPI(title="ROMX Studio API", version="3.0.0")
+app = FastAPI(title="ROMX Studio API", version="1.3.0")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
 
@@ -1603,3 +1603,37 @@ def download_mobile_apk_kit():
             zf.write(wf, ".github/workflows/build-apk.yml")
     buf.seek(0)
     return StreamingResponse(buf, media_type="application/zip", headers={"Content-Disposition": 'attachment; filename="ROMX_Android_APK_Kit.zip"'})
+
+
+# ==========================================
+# v1.3 Smart Compression, Global File Search & Themes
+# ==========================================
+@app.get("/api/themes")
+def list_themes():
+    tf = resolve_ui_dir("themes") / "themes_manifest.json"
+    if tf.exists():
+        return {"themes": json.loads(tf.read_text(encoding="utf-8"))}
+    return {"themes": []}
+
+
+@app.get("/api/files/search")
+def global_file_search(q: str = ""):
+    require_private_mode()
+    query = q.strip().lower()
+    results = []
+    for root, _, files in os.walk(PRIVATE_DIR):
+        for fname in files:
+            if not query or query in fname.lower():
+                fp = Path(root) / fname
+                try:
+                    sz = fp.stat().st_size
+                except OSError:
+                    sz = 0
+                results.append({
+                    "name": fname,
+                    "size_human": format_bytes(sz),
+                    "path": str(fp.relative_to(PRIVATE_DIR)),
+                })
+                if len(results) >= 60:
+                    return {"results": results}
+    return {"results": results}
