@@ -115,12 +115,15 @@ jobs:
           import android.webkit.WebChromeClient;
           import android.webkit.WebSettings;
           import android.webkit.WebView;
+          import android.webkit.ValueCallback;
           import android.webkit.WebViewClient;
           import android.widget.Toast;
 
           public class MainActivity extends Activity {
               private WebView webView;
               private long lastDownloadId = -1;
+              private ValueCallback<Uri[]> fileCallback;
+              private static final int FILE_REQ_CODE = 1001;
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
@@ -148,7 +151,18 @@ jobs:
                           return false;
                       }
                   });
-                  webView.setWebChromeClient(new WebChromeClient());
+                  webView.setWebChromeClient(new WebChromeClient() {
+                      @Override
+                      public boolean onShowFileChooser(WebView vw, ValueCallback<Uri[]> cb, FileChooserParams params) {
+                          if (fileCallback != null) fileCallback.onReceiveValue(null);
+                          fileCallback = cb;
+                          Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                          i.addCategory(Intent.CATEGORY_OPENABLE);
+                          i.setType("*/*");
+                          startActivityForResult(Intent.createChooser(i, "اختر ملفاً"), FILE_REQ_CODE);
+                          return true;
+                      }
+                  });
                   setContentView(webView);
                   webView.loadUrl("file:///android_asset/web/mobile.html");
 
@@ -181,6 +195,16 @@ jobs:
                       lastDownloadId = dm.enqueue(req);
                       runOnUiThread(() -> Toast.makeText(MainActivity.this, "جاري تنزيل " + filename, Toast.LENGTH_SHORT).show());
                   }
+              }
+
+              @Override
+              protected void onActivityResult(int req, int res, Intent data) {
+                  if (req == FILE_REQ_CODE && fileCallback != null) {
+                      Uri[] results = (res == RESULT_OK && data != null && data.getData() != null) ? new Uri[]{data.getData()} : null;
+                      fileCallback.onReceiveValue(results);
+                      fileCallback = null;
+                  }
+                  super.onActivityResult(req, res, data);
               }
 
               @Override
