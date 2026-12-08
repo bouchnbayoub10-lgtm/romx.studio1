@@ -188,13 +188,26 @@
       button, .btn-spring, select, input { min-height: 38px; }
     }
 
-  </style>
+  
+    body.theme-night   { background:#000000 !important; }
+    body.theme-sunset  { background:#1c0b07 !important; background-image:radial-gradient(circle at 80% 10%, rgba(245,158,11,0.25), transparent 55%) !important; }
+    body.theme-stars   { background:#040714 !important; background-image:radial-gradient(#ffffff 1px, transparent 1px), radial-gradient(#93c5fd 1px, transparent 1px) !important; background-size:46px 46px, 71px 71px !important; }
+    body.theme-moon    { background:#090d1a !important; background-image:radial-gradient(circle at 18% 12%, rgba(226,232,240,0.2), transparent 38%) !important; }
+    body.theme-roses   { background:#190710 !important; background-image:radial-gradient(circle at 85% 20%, rgba(244,63,94,0.2), transparent 45%) !important; }
+    body.theme-spring  { background:#06140e !important; background-image:radial-gradient(circle at 20% 80%, rgba(16,185,129,0.18), transparent 50%) !important; }
+    body.theme-winter  { background:#06111c !important; background-image:radial-gradient(circle at 50% 0%, rgba(186,230,253,0.18), transparent 55%) !important; }
+    body.theme-cyber   { background:#0d0517 !important; }
+    body.theme-aurora  { background:#041212 !important; }
+    @keyframes pcLetterPop { 0%{opacity:0;transform:translateY(16px) scale(0.75);} 100%{opacity:1;transform:translateY(0) scale(1);} }
+    .pc-splash-l { display:inline-block; opacity:0; animation:pcLetterPop 0.45s cubic-bezier(0.22,1,0.36,1) forwards; }
+
+</style>
 </head>
 <body class="min-h-screen flex flex-col pb-24">
-  <!-- Startup Splash Animation (PC Desktop v1.3) -->
+  <!-- Startup Splash Animation (PC Desktop v1.4) -->
   <div id="romxSplashScreen" style="position:fixed;inset:0;z-index:9999;background:#080b10;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 0.5s ease;">
-    <div style="font-size:3rem;font-weight:900;letter-spacing:0.12em;color:#22d3ee;text-shadow:0 0 28px rgba(34,211,238,0.45);animation:pulse 1.2s ease-in-out infinite;">ROMX</div>
-    <div style="font-size:0.85rem;color:#94a3b8;margin-top:6px;">Studio Desktop v1.3</div>
+    <div style="font-size:3.2rem;font-weight:900;letter-spacing:0.15em;color:#22d3ee;" dir="ltr"><span class="pc-splash-l" style="animation-delay:0.08s">R</span><span class="pc-splash-l" style="animation-delay:0.2s">O</span><span class="pc-splash-l" style="animation-delay:0.32s">M</span><span class="pc-splash-l" style="color:#fff;animation-delay:0.44s">X</span></div>
+    <div style="font-size:0.85rem;color:#94a3b8;margin-top:6px;">Studio Desktop v1.4</div>
   </div>
   <script>
     window.addEventListener('load', () => {
@@ -3445,6 +3458,39 @@
         openModal('wizardModal');
       }
     });
+  </script>
+
+
+  <!-- PC Quick Theme Switcher Floating Pill -->
+  <div style="position:fixed;bottom:14px;left:14px;z-index:45;display:flex;gap:6px;align-items:center;background:#111622;border:1px solid rgba(148,163,184,0.2);padding:6px 10px;border-radius:999px;">
+    <span style="font-size:11px;color:#94a3b8;font-weight:700;">الثيم:</span>
+    <select id="pcThemeSelect" style="background:#080b10;color:#22d3ee;border:1px solid #334155;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;">
+      <option value="dark">الداكن الافتراضي</option>
+      <option value="night">الوضع الليلي</option>
+      <option value="sunset">غروب الشمس</option>
+      <option value="stars">النجوم</option>
+      <option value="moon">القمر</option>
+      <option value="roses">الأزهار والورد</option>
+      <option value="spring">الربيع</option>
+      <option value="winter">الشتاء</option>
+      <option value="cyber">نيون سيبراني</option>
+      <option value="aurora">الشفق القطبي</option>
+    </select>
+  </div>
+  <script>
+    (function(){
+      const sel = document.getElementById('pcThemeSelect');
+      const saved = localStorage.getItem('romx_pc_theme') || 'dark';
+      if (saved !== 'dark') document.body.classList.add('theme-' + saved);
+      if (sel) {
+        sel.value = saved;
+        sel.addEventListener('change', () => {
+          document.body.className = document.body.className.replace(/theme-\w+/g, '').trim();
+          if (sel.value !== 'dark') document.body.classList.add('theme-' + sel.value);
+          localStorage.setItem('romx_pc_theme', sel.value);
+        });
+      }
+    })();
   </script>
 
 </body>
