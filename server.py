@@ -205,7 +205,7 @@ def serve_asset(filename: str):
     target = safe_resolve(assets_dir, Path(filename).name)
     if not target.exists():
         raise HTTPException(status_code=404, detail="Asset not found")
-    return FileResponse(target)
+    return FileResponse(target, headers={"Cache-Control": "no-store, must-revalidate"})
 
 
 @app.get("/api/network-info")
@@ -441,6 +441,11 @@ async def update_from_zip(request: Request):
             rel = Path(*parts[1:]) if len(parts) > 1 and parts[0] == "romforge_studio" else Path(member)
             name = rel.name
             if name in allowed and len(rel.parts) == 1:
+                if "/assets/" in member.replace("\\", "/"):
+                    (APP_ROOT / "assets").mkdir(parents=True, exist_ok=True)
+                    (APP_ROOT / "assets" / name).write_bytes(zf.read(member))
+                    updated.append(f"assets/{name}")
+                    continue
                 (APP_ROOT / name).write_bytes(zf.read(member))
                 updated.append(name)
             elif len(rel.parts) >= 2 and rel.parts[0] in {"frontend", "static", "chrome_extension"}:
