@@ -221,6 +221,9 @@
       data: loadLocalData(),
       selectedProjectId: null,
       editingMdIndex: null,
+      projSection: 'stages', // 'stages'|'md'|'releases'|'pdf'|'notes'
+      pcReleases: [],
+      pcPdfs: [],
       newOrigin: 'mine'
     };
 
@@ -374,6 +377,20 @@
       mToast(t('offline'));
     }
 
+
+    async function fetchProjectFiles(pid) {
+      if (!mState.connected || !pid) return;
+      try {
+        const [rRes, pRes] = await Promise.all([
+          fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(pid)}/releases/list`).catch(() => null),
+          fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(pid)}/pdfs/list`).catch(() => null)
+        ]);
+        if (rRes && rRes.ok) { const d = await rRes.json(); mState.pcReleases = d.files || []; }
+        if (pRes && pRes.ok) { const d = await pRes.json(); mState.pcPdfs = d.files || []; }
+        renderMobile();
+      } catch(e) {}
+    }
+
     function renderMobile() {
       const nav = document.getElementById('mBottomNav');
       nav.innerHTML = [
@@ -472,22 +489,62 @@
       const p = mState.data.projects.find(x => x.id === mState.selectedProjectId);
       if (!p) { mState.selectedProjectId = null; return renderProjects(); }
       const pct = getPct(p.checklist);
+      const doneCnt = (p.checklist || []).filter(c => c.done).length;
+      const totCnt = (p.checklist || []).length;
+      const sec = mState.projSection || 'stages';
+
       return `
-        <div class="flex items-center justify-between">
-          <button id="mBackProj" class="text-xs font-bold text-cyan-400 flex items-center gap-1"><i data-lucide="arrow-right" class="w-4 h-4"></i> رجوع للمشاريع</button>
-          <button id="mToggleStatus" class="px-3 py-1.5 rounded-xl text-[11px] font-bold ${p.status === 'completed' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}">${p.status === 'completed' ? 'إرجاع لقيد التطوير' : 'تحديد كمكتمل'}</button>
+        <div class="flex items-center justify-between gap-2">
+          <button id="mBackProj" class="text-xs font-bold text-cyan-400 flex items-center gap-1"><i data-lucide="arrow-right" class="w-4 h-4"></i> رجوع</button>
+          <div class="flex items-center gap-1.5">
+            <label class="px-2.5 py-1.5 rounded-xl bg-slate-800 text-[11px] font-bold text-slate-200 cursor-pointer">
+              تغيير الصورة <input id="mUploadProjImg" type="file" accept="image/*" class="hidden" />
+            </label>
+            <button id="mToggleStatus" class="px-2.5 py-1.5 rounded-xl text-[11px] font-bold ${p.status === 'completed' ? 'bg-amber-500/20 text-amber-300' : 'bg-emerald-500/20 text-emerald-300'}">${p.status === 'completed' ? 'تحت التطوير' : 'مكتمل'}</button>
+            <button id="mDeleteProj" class="p-1.5 rounded-xl bg-rose-500/15 text-rose-400"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+          </div>
         </div>
 
-        <div class="m-card p-4 space-y-2.5">
-          <div class="flex justify-between items-center"><h2 class="text-base font-extrabold text-white">${esc(p.name)}</h2><span class="text-cyan-300 font-extrabold">${pct}%</span></div>
+        <div class="m-card p-4 space-y-3">
+          <div class="flex justify-between items-center gap-2">
+            <div class="min-w-0">
+              <h2 class="text-base font-extrabold text-white truncate">${esc(p.name)}</h2>
+              <p class="text-[11px] text-cyan-300">${esc(p.device || p.source || '')}</p>
+            </div>
+            <span class="text-xl font-extrabold text-cyan-300 shrink-0">${pct}%</span>
+          </div>
           <div class="h-2.5 rounded-full bg-slate-900 overflow-hidden"><div class="h-full bg-emerald-400" style="width:${pct}%"></div></div>
-          ${p.externalUrl ? `<button data-dl-ext="${esc(p.externalUrl)}" class="w-full py-2.5 rounded-xl bg-emerald-500 text-slate-950 font-extrabold text-xs">تحميل مباشر (${esc(p.externalUrl.slice(0,38))}...)</button>` : ''}
+          <button id="mProjGeminiBtn" type="button" class="w-full py-2 rounded-xl bg-gradient-to-l from-violet-600 to-cyan-600 text-white text-xs font-extrabold flex items-center justify-center gap-1.5">
+            <i data-lucide="sparkles" class="w-3.5 h-3.5"></i> إكمال في Gemini (نسخ آخر MD)
+          </button>
         </div>
 
-        <!-- Tappable Stages -->
-        <div class="m-card p-4 space-y-2">
-          <h3 class="text-xs font-extrabold text-white">مراحل المشروع</h3>
-          <div class="grid grid-cols-2 gap-2">
+        <!-- 5 Feature Cards (Same as PC!) -->
+        <div class="grid grid-cols-2 gap-2.5">
+          <button data-psec="stages" class="m-card p-3 text-right border ${sec === 'stages' ? 'border-emerald-500 bg-emerald-500/10' : ''}">
+            <div class="text-xs font-extrabold text-white">مراحل الإنجاز</div>
+            <div class="text-[11px] text-emerald-300 mt-0.5">${doneCnt}/${totCnt} مكتمل</div>
+          </button>
+          <button data-psec="md" class="m-card p-3 text-right border ${sec === 'md' ? 'border-cyan-500 bg-cyan-500/10' : ''}">
+            <div class="text-xs font-extrabold text-white">ملفات التوثيق MD</div>
+            <div class="text-[11px] text-cyan-300 mt-0.5">${(p.mdFiles || []).length} ملفات</div>
+          </button>
+          <button data-psec="releases" class="m-card p-3 text-right border ${sec === 'releases' ? 'border-blue-500 bg-blue-500/10' : ''}">
+            <div class="text-xs font-extrabold text-white">إصدارات ROM / ZIP</div>
+            <div class="text-[11px] text-blue-300 mt-0.5">${mState.pcReleases.length} ملفات</div>
+          </button>
+          <button data-psec="pdf" class="m-card p-3 text-right border ${sec === 'pdf' ? 'border-rose-500 bg-rose-500/10' : ''}">
+            <div class="text-xs font-extrabold text-white">ملفات PDF</div>
+            <div class="text-[11px] text-rose-300 mt-0.5">${mState.pcPdfs.length} ملفات</div>
+          </button>
+          <button data-psec="notes" class="col-span-2 m-card p-3 text-right border ${sec === 'notes' ? 'border-violet-500 bg-violet-500/10' : ''}">
+            <div class="text-xs font-extrabold text-white">ملاحظات المشروع (عرض وتحرير)</div>
+          </button>
+        </div>
+
+        <!-- Active Section Content -->
+        ${sec === 'stages' ? `
+          <div class="m-card p-4 grid grid-cols-2 gap-2">
             ${(p.checklist || []).map((c, idx) => `
               <button data-mcheck="${c.id}" class="p-2.5 rounded-xl border text-right flex items-center gap-2 ${c.done ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-200' : 'bg-slate-950 border-slate-800 text-slate-300'}">
                 <span class="w-5 h-5 rounded-full text-[10px] font-bold flex items-center justify-center shrink-0 ${c.done ? 'bg-emerald-500 text-slate-950' : 'bg-slate-800'}">${c.done ? '✓' : idx+1}</span>
@@ -495,31 +552,61 @@
               </button>
             `).join('')}
           </div>
-        </div>
-
-        <!-- MD Files Hub (Add, Upload from Phone, View/Edit, Sync to PC) -->
-        <div class="m-card p-4 space-y-3">
-          <div class="flex items-center justify-between gap-2">
-            <h3 class="text-xs font-extrabold text-white">ملفات التوثيق (MD)</h3>
-            <div class="flex gap-1.5">
-              <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-200 cursor-pointer">
-                رفع من الهاتف <input id="mUploadMd" type="file" accept=".md,.txt" class="hidden" />
-              </label>
-              <button id="mAddMd" class="px-2.5 py-1.5 rounded-lg bg-cyan-500 text-slate-950 text-[11px] font-extrabold">+ v${(p.mdFiles?.length||0)+1}.md</button>
+        ` : sec === 'md' ? `
+          <div class="m-card p-4 space-y-3">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-xs font-extrabold text-white">ملفات MD</span>
+              <div class="flex gap-1.5">
+                <label class="px-2.5 py-1.5 rounded-lg bg-slate-800 text-[11px] font-bold text-slate-200 cursor-pointer">رفع MD <input id="mUploadMd" type="file" accept=".md,.txt" class="hidden" /></label>
+                <button id="mAddMd" class="px-2.5 py-1.5 rounded-lg bg-cyan-500 text-slate-950 text-[11px] font-extrabold">+ v${(p.mdFiles?.length||0)+1}.md</button>
+              </div>
             </div>
-          </div>
-          <div class="space-y-2">
             ${(p.mdFiles || []).map((f, idx) => `
               <div class="flex justify-between items-center p-3 rounded-xl bg-slate-950 border border-slate-800">
                 <span class="font-mono text-xs text-cyan-300 truncate" dir="ltr">${esc(f.name)}</span>
                 <div class="flex gap-1.5 shrink-0">
-                  <button data-view-md="${idx}" class="text-[11px] font-bold text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-lg">عرض / تعديل</button>
+                  <button data-view-md="${idx}" class="text-[11px] font-bold text-cyan-300 bg-cyan-500/15 px-2.5 py-1 rounded-lg">عرض</button>
                   <button data-dl-md="${idx}" class="text-[11px] font-bold text-slate-200 bg-slate-800 px-2.5 py-1 rounded-lg">حفظ</button>
                 </div>
               </div>
             `).join('')}
           </div>
-        </div>
+        ` : sec === 'releases' ? `
+          <div class="m-card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-white">إصدارات ROM / ZIP / APK / EXE</span>
+              <label class="px-3 py-1.5 rounded-lg bg-blue-500 text-white text-[11px] font-extrabold cursor-pointer">
+                رفع ملف للكمبيوتر <input id="mUploadRelease" type="file" class="hidden" />
+              </label>
+            </div>
+            ${mState.pcReleases.length ? mState.pcReleases.map(f => `
+              <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between items-center text-xs gap-2">
+                <div class="min-w-0"><div class="font-mono text-cyan-300 truncate" dir="ltr">${esc(f.name)}</div><div class="text-[10px] text-slate-400" dir="ltr">${esc(f.size_human || '')}</div></div>
+                <button data-del-rel="${esc(f.name)}" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">حذف</button>
+              </div>
+            `).join('') : '<p class="text-xs text-slate-500 text-center py-2">لا توجد إصدارات مرفوعة بعد.</p>'}
+          </div>
+        ` : sec === 'pdf' ? `
+          <div class="m-card p-4 space-y-3">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-extrabold text-white">ملفات PDF الخاصة بالمشروع</span>
+              <label class="px-3 py-1.5 rounded-lg bg-rose-500 text-white text-[11px] font-extrabold cursor-pointer">
+                رفع PDF للكمبيوتر <input id="mUploadPdf" type="file" accept=".pdf" class="hidden" />
+              </label>
+            </div>
+            ${mState.pcPdfs.length ? mState.pcPdfs.map(f => `
+              <div class="p-3 rounded-xl bg-slate-950 border border-slate-800 flex justify-between items-center text-xs gap-2">
+                <span class="font-mono text-rose-300 truncate" dir="ltr">${esc(f.name)}</span>
+                <button data-del-pdf="${esc(f.name)}" class="px-2 py-1 rounded bg-rose-500/20 text-rose-300 text-[10px] font-bold">حذف</button>
+              </div>
+            `).join('') : '<p class="text-xs text-slate-500 text-center py-2">لا توجد ملفات PDF بعد.</p>'}
+          </div>
+        ` : `
+          <div class="m-card p-4 space-y-3">
+            <textarea id="mNotesArea" rows="5" placeholder="اكتب ملاحظات المشروع هنا..." class="w-full bg-slate-950 border border-slate-800 rounded-xl p-3 text-xs text-white">${esc(p.summaryNote || p.notes || '')}</textarea>
+            <button id="mSaveNotesBtn" type="button" class="w-full py-2.5 rounded-xl bg-violet-600 text-white text-xs font-extrabold">حفظ الملاحظات للكمبيوتر</button>
+          </div>
+        `}
       `;
     }
 
@@ -608,10 +695,66 @@
     }
 
     function bindEvents() {
+
+      document.querySelectorAll('[data-psec]').forEach(b => b.addEventListener('click', () => {
+        mState.projSection = b.dataset.psec;
+        renderMobile();
+        if (b.dataset.psec === 'releases' || b.dataset.psec === 'pdf') fetchProjectFiles(mState.selectedProjectId);
+      }));
+      document.getElementById('mDeleteProj')?.addEventListener('click', async () => {
+        mState.data.projects = mState.data.projects.filter(x => x.id !== mState.selectedProjectId);
+        mState.selectedProjectId = null;
+        saveLocalData(); await pushStateToPc(); mToast('تم حذف المشروع'); renderMobile();
+      });
+      document.getElementById('mSaveNotesBtn')?.addEventListener('click', async () => {
+        const p = mState.data.projects.find(x => x.id === mState.selectedProjectId);
+        if (p) { p.summaryNote = document.getElementById('mNotesArea').value; saveLocalData(); await pushStateToPc(); mToast('تم حفظ الملاحظات للكمبيوتر'); }
+      });
+      document.getElementById('mProjGeminiBtn')?.addEventListener('click', () => {
+        const p = mState.data.projects.find(x => x.id === mState.selectedProjectId);
+        const lastMd = p?.mdFiles?.[p.mdFiles.length - 1];
+        if (navigator.clipboard?.writeText && p) navigator.clipboard.writeText(`مشروع: ${p.name}\n${lastMd?.content || ''}`).catch(()=>{});
+        window.open('https://gemini.google.com/app', '_blank');
+      });
+      document.getElementById('mUploadRelease')?.addEventListener('change', async e => {
+        const f = e.target.files[0]; if (!f || !mState.selectedProjectId) return;
+        mToast('جاري رفع الملف للكمبيوتر...');
+        try {
+          const buf = await f.arrayBuffer();
+          await fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(mState.selectedProjectId)}/releases/upload?filename=${encodeURIComponent(f.name)}`, { method: 'POST', body: buf });
+          mToast('تم رفع الإصدار للكمبيوتر!'); fetchProjectFiles(mState.selectedProjectId);
+        } catch(err) { mToast('تعذر الرفع — تأكد من الاتصال'); }
+      });
+      document.getElementById('mUploadPdf')?.addEventListener('change', async e => {
+        const f = e.target.files[0]; if (!f || !mState.selectedProjectId) return;
+        mToast('جاري رفع PDF للكمبيوتر...');
+        try {
+          const buf = await f.arrayBuffer();
+          await fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(mState.selectedProjectId)}/pdfs/upload?filename=${encodeURIComponent(f.name)}`, { method: 'POST', body: buf });
+          mToast('تم رفع PDF للكمبيوتر!'); fetchProjectFiles(mState.selectedProjectId);
+        } catch(err) { mToast('تعذر الرفع — تأكد من الاتصال'); }
+      });
+      document.getElementById('mUploadProjImg')?.addEventListener('change', async e => {
+        const f = e.target.files[0]; if (!f || !mState.selectedProjectId) return;
+        try {
+          const buf = await f.arrayBuffer();
+          await fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(mState.selectedProjectId)}/image/upload?filename=${encodeURIComponent(f.name)}`, { method: 'POST', body: buf });
+          mToast('تم تحديث صورة المشروع على الكمبيوتر!');
+        } catch(err) { mToast('تعذر الرفع'); }
+      });
+      document.querySelectorAll('[data-del-rel]').forEach(b => b.addEventListener('click', async () => {
+        await fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(mState.selectedProjectId)}/releases/${encodeURIComponent(b.dataset.delRel)}`, { method: 'DELETE' }).catch(()=>{});
+        fetchProjectFiles(mState.selectedProjectId);
+      }));
+      document.querySelectorAll('[data-del-pdf]').forEach(b => b.addEventListener('click', async () => {
+        await fetch(`${mState.pcUrl}/api/projects/${encodeURIComponent(mState.selectedProjectId)}/pdfs/${encodeURIComponent(b.dataset.delPdf)}`, { method: 'DELETE' }).catch(()=>{});
+        fetchProjectFiles(mState.selectedProjectId);
+      }));
+
       document.querySelectorAll('.m-nav').forEach(b => b.addEventListener('click', () => { mState.tab = b.dataset.mtab; mState.selectedProjectId = null; renderMobile(); }));
       document.querySelectorAll('[data-open-track]').forEach(b => b.addEventListener('click', () => { mState.trackFilter = b.dataset.openTrack; mState.tab = 'projects'; renderMobile(); }));
       document.querySelectorAll('[data-mfilter]').forEach(b => b.addEventListener('click', () => { mState.trackFilter = b.dataset.mfilter; renderMobile(); }));
-      document.querySelectorAll('[data-mproj]').forEach(b => b.addEventListener('click', () => { mState.selectedProjectId = b.dataset.mproj; renderMobile(); }));
+      document.querySelectorAll('[data-mproj]').forEach(b => b.addEventListener('click', () => { mState.selectedProjectId = b.dataset.mproj; renderMobile(); fetchProjectFiles(mState.selectedProjectId); }));
       document.getElementById('mBackProj')?.addEventListener('click', () => { mState.selectedProjectId = null; renderMobile(); });
 
       document.querySelectorAll('[data-mcheck]').forEach(b => b.addEventListener('click', () => {

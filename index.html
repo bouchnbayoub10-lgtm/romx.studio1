@@ -130,7 +130,7 @@
       animation: modalPopIn 0.28s cubic-bezier(0.16, 1, 0.36, 1) forwards;
     }
     .view-enter {
-      animation: viewSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+      /* no flicker */
     }
     .popover-anim {
       animation: popoverDrop 0.2s cubic-bezier(0.16, 1, 0.36, 1) forwards;
@@ -3328,7 +3328,7 @@
 
     window.romxTriggerSync = () => autoSyncWithPc(false);
     setTimeout(() => autoSyncWithPc(true), 1200);
-    setInterval(() => autoSyncWithPc(true), 30000);
+    setInterval(() => autoSyncWithPc(false), 30000);
 
     // === Per-Project Isolated PDF Modal Logic (Online + Offline Phone Vault) ===
     async function renderProjectPdfModal() {
