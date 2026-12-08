@@ -191,10 +191,10 @@
   </style>
 </head>
 <body class="min-h-screen flex flex-col pb-24">
-  <!-- Startup Splash Animation (PC Desktop v1.1) -->
+  <!-- Startup Splash Animation (PC Desktop v1.2) -->
   <div id="romxSplashScreen" style="position:fixed;inset:0;z-index:9999;background:#080b10;display:flex;flex-direction:column;align-items:center;justify-content:center;transition:opacity 0.5s ease;">
     <div style="font-size:3rem;font-weight:900;letter-spacing:0.12em;color:#22d3ee;text-shadow:0 0 28px rgba(34,211,238,0.45);animation:pulse 1.2s ease-in-out infinite;">ROMX</div>
-    <div style="font-size:0.85rem;color:#94a3b8;margin-top:6px;">Studio Desktop v1.1</div>
+    <div style="font-size:0.85rem;color:#94a3b8;margin-top:6px;">Studio Desktop v1.2</div>
   </div>
   <script>
     window.addEventListener('load', () => {
@@ -553,6 +553,7 @@
     let _syncTimer = null;
     function saveData() {
       try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state.data)); } catch (e) {}
+      if (location.hostname === '127.0.0.1' || location.hostname === 'localhost') { fetch('/api/state', { method:'POST', headers:{'Content-Type':'application/json'}, body: JSON.stringify(state.data) }).catch(()=>{}); }
       clearTimeout(_syncTimer);
       _syncTimer = setTimeout(async () => {
         const h = window.location.hostname;
@@ -1633,11 +1634,25 @@
               }).catch(() => {});
             }
           }
+          let changed = false;
           if (stRes.ok) {
             const st = await stRes.json();
-            state.data.storageHuman = st.total_human;
-            state.data.storageAnalysis = st;
+            if (state.data.storageHuman !== st.total_human) {
+              state.data.storageHuman = st.total_human;
+              state.data.storageAnalysis = st;
+              changed = true;
+            }
           }
+          try {
+            const sRes = await fetch('/api/state');
+            if (sRes.ok) {
+              const sr = await sRes.json();
+              if (sr.exists && sr.data && JSON.stringify(sr.data.projects) !== JSON.stringify(state.data.projects)) {
+                state.data.projects = sr.data.projects;
+                changed = true;
+              }
+            }
+          } catch(ex) {}
           if (netRes.ok) {
             const net = await netRes.json();
             const inp = document.getElementById('phoneLinkInput');
@@ -1645,7 +1660,7 @@
             if (inp) inp.value = net.phone_url;
             if (lbl) lbl.textContent = 'Port: ' + net.port;
           }
-          render();
+          if (changed) render();
         } catch (e) {}
       }
     })();
