@@ -1,6 +1,10 @@
-name: Build ROMX Studio Android APK
+name: Build ROMX Studio Android APK (v1.1 Native)
+
 on:
+  push:
+    branches: [ main ]
   workflow_dispatch:
+
 jobs:
   build-apk:
     runs-on: ubuntu-22.04
@@ -13,18 +17,13 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.5'
-      - name: Generate Modern Offline-First & Auto-Sync Android App
+      - name: Generate 100% Native Android App (Zero HTML)
         run: |
           mkdir -p android_native/app/src/main/java/com/romx/studio
-          mkdir -p android_native/app/src/main/assets/web/assets
           mkdir -p android_native/app/src/main/res/mipmap-xxxhdpi android_native/app/src/main/res/mipmap-xxhdpi
 
-          cp index.html android_native/app/src/main/assets/web/index.html
-          cp -r assets/* android_native/app/src/main/assets/web/assets/ 2>/dev/null || true
-          cp icon-192.png android_native/app/src/main/assets/web/ 2>/dev/null || true
-          cp icon-512.png android_native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || true
-          cp icon-192.png android_native/app/src/main/res/mipmap-xxhdpi/ic_launcher.png 2>/dev/null || true
-          sed -i "s|'/assets/|'assets/|g; s|\"/assets/|\"assets/|g" android_native/app/src/main/assets/web/index.html
+          cp icon-512.png android_native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || cp assets/track_android.jpg android_native/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png 2>/dev/null || true
+          cp icon-192.png android_native/app/src/main/res/mipmap-xxhdpi/ic_launcher.png 2>/dev/null || cp assets/track_android.jpg android_native/app/src/main/res/mipmap-xxhdpi/ic_launcher.png 2>/dev/null || true
 
           cat << 'EOF' > android_native/settings.gradle
           pluginManagement {
@@ -61,8 +60,8 @@ jobs:
                   applicationId "com.romx.studio"
                   minSdk 21
                   targetSdk 33
-                  versionCode 4
-                  versionName "7.4"
+                  versionCode 11
+                  versionName "1.1"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -76,6 +75,7 @@ jobs:
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
               <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+              <uses-permission android:name="android.permission.ACCESS_WIFI_STATE" />
               <application
                   android:label="ROMX Studio"
                   android:icon="@mipmap/ic_launcher"
@@ -96,249 +96,568 @@ jobs:
           cat << 'EOF' > android_native/app/src/main/java/com/romx/studio/MainActivity.java
           package com.romx.studio;
 
+          import android.animation.Animator;
+          import android.animation.AnimatorListenerAdapter;
+          import android.animation.ObjectAnimator;
+          import android.animation.ValueAnimator;
           import android.app.Activity;
           import android.app.AlertDialog;
           import android.content.Intent;
           import android.content.SharedPreferences;
           import android.graphics.Color;
+          import android.graphics.Typeface;
           import android.graphics.drawable.GradientDrawable;
           import android.net.Uri;
           import android.os.Build;
           import android.os.Bundle;
-          import android.util.TypedValue;
+          import android.os.Handler;
+          import android.os.Looper;
+          import android.provider.OpenableColumns;
+          import android.database.Cursor;
+          import android.text.InputType;
           import android.view.Gravity;
+          import android.view.View;
           import android.view.Window;
-          import android.webkit.JavascriptInterface;
-          import android.webkit.ValueCallback;
-          import android.webkit.WebChromeClient;
-          import android.webkit.WebSettings;
-          import android.webkit.WebView;
-          import android.webkit.WebViewClient;
+          import android.view.animation.AccelerateDecelerateInterpolator;
+          import android.view.animation.LinearInterpolator;
+          import android.widget.Button;
           import android.widget.EditText;
           import android.widget.FrameLayout;
           import android.widget.LinearLayout;
+          import android.widget.ScrollView;
           import android.widget.TextView;
+          import android.widget.Toast;
+
+          import org.json.JSONArray;
+          import org.json.JSONObject;
+
+          import java.io.BufferedReader;
+          import java.io.ByteArrayOutputStream;
+          import java.io.InputStream;
+          import java.io.InputStreamReader;
+          import java.io.OutputStream;
+          import java.net.HttpURLConnection;
+          import java.net.Inet4Address;
+          import java.net.InetAddress;
+          import java.net.NetworkInterface;
+          import java.net.URL;
+          import java.util.Collections;
+          import java.util.concurrent.ExecutorService;
+          import java.util.concurrent.Executors;
+          import java.util.concurrent.atomic.AtomicBoolean;
 
           public class MainActivity extends Activity {
-              private static final String LOCAL_URL = "file:///android_asset/web/index.html";
-              private static final int FILE_REQ_CODE = 1001;
-              private WebView webView;
-              private ValueCallback<Uri[]> fileCallback;
-              private SharedPreferences prefs;
-              private String currentMode = "local";
+              private static final String PREFS = "romx_prefs_v11";
+              private static final String GITHUB_REPO = "bouchnbayoub10-lgtm/romx.studio1";
+              private static final int FILE_PICK_REQ = 404;
 
-              public class RomxBridge {
-                  @JavascriptInterface
-                  public String getPcUrl() {
-                      return prefs.getString("pc_url", "");
+              private FrameLayout rootFrame;
+              private LinearLayout contentArea;
+              private TextView headerStatusTxt;
+              private Button fabConn;
+              private ValueAnimator orbitAnim;
+              private boolean animStoppedByUser = false;
+
+              private String pcBaseUrl = "http://192.168.1.5:8000";
+              private boolean isConnected = false;
+              private int activeTab = 0; // 0=Home, 1=Projects, 2=Sync, 3=Update
+              private JSONArray projectsList = new JSONArray();
+              private int devicesCount = 3;
+              private String storageHuman = "0 B";
+              private String selectedProjectId = "proj_oneui_41_m32";
+
+              private final Handler mainHandler = new Handler(Looper.getMainLooper());
+              private final ExecutorService netPool = Executors.newFixedThreadPool(16);
+
+              private final Runnable autoSyncLoop = new Runnable() {
+                  @Override
+                  public void run() {
+                      syncWithPc(false);
+                      mainHandler.postDelayed(this, 8000);
                   }
-              }
+              };
 
               @Override
               protected void onCreate(Bundle savedInstanceState) {
                   super.onCreate(savedInstanceState);
                   requestWindowFeature(Window.FEATURE_NO_TITLE);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                      getWindow().setStatusBarColor(Color.parseColor("#0b0e14"));
-                      getWindow().setNavigationBarColor(Color.parseColor("#0b0e14"));
-                  }
-                  prefs = getSharedPreferences("romx_prefs", MODE_PRIVATE);
-
-                  FrameLayout root = new FrameLayout(this);
-                  root.setBackgroundColor(Color.parseColor("#0b0e14"));
-
-                  webView = new WebView(this);
-                  WebSettings ws = webView.getSettings();
-                  ws.setJavaScriptEnabled(true);
-                  ws.setDomStorageEnabled(true);
-                  ws.setAllowFileAccess(true);
-                  ws.setAllowFileAccessFromFileURLs(true);
-                  ws.setAllowUniversalAccessFromFileURLs(true);
-                  webView.addJavascriptInterface(new RomxBridge(), "RomxAndroid");
-                  webView.setWebViewClient(new WebViewClient());
-                  webView.setWebChromeClient(new WebChromeClient() {
-                      @Override
-                      public boolean onShowFileChooser(WebView wv, ValueCallback<Uri[]> cb, FileChooserParams params) {
-                          fileCallback = cb;
-                          try {
-                              startActivityForResult(params.createIntent(), FILE_REQ_CODE);
-                          } catch (Exception e) {
-                              fileCallback = null;
-                              return false;
-                          }
-                          return true;
-                      }
-                  });
-                  root.addView(webView, new FrameLayout.LayoutParams(
-                          FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
-
-                  TextView fab = new TextView(this);
-                  fab.setText("⚡ اتصال");
-                  fab.setTextColor(Color.parseColor("#67e8f9"));
-                  fab.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-                  fab.setPadding(dp(14), dp(8), dp(14), dp(8));
-                  GradientDrawable pillBg = new GradientDrawable();
-                  pillBg.setColor(Color.parseColor("#CC0f172a"));
-                  pillBg.setCornerRadius(dp(24));
-                  pillBg.setStroke(dp(1), Color.parseColor("#6622d3ee"));
-                  fab.setBackground(pillBg);
-                  if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
-                      fab.setElevation(dp(8));
+                  if (Build.VERSION.SDK_INT >= 21) {
+                      getWindow().setStatusBarColor(Color.parseColor("#080b10"));
+                      getWindow().setNavigationBarColor(Color.parseColor("#0d111a"));
                   }
 
-                  FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(
-                          FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT);
-                  fabLp.gravity = Gravity.BOTTOM | Gravity.START;
-                  fabLp.setMargins(dp(14), 0, 0, dp(84));
-                  root.addView(fab, fabLp);
+                  SharedPreferences sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+                  pcBaseUrl = sp.getString("pc_url", pcBaseUrl);
 
-                  fab.setOnClickListener(v -> showModernConnectionSheet());
+                  rootFrame = new FrameLayout(this);
+                  rootFrame.setBackgroundColor(Color.parseColor("#080b10"));
+                  setContentView(rootFrame);
 
-                  setContentView(root);
-                  webView.loadUrl(LOCAL_URL);
+                  buildMainShell();
+                  showStartupSplash();
+
+                  // Start auto-discovery + auto-sync on Wi-Fi
+                  autoDiscoverPc(true);
+                  mainHandler.postDelayed(autoSyncLoop, 4000);
               }
 
               private int dp(int v) {
-                  return Math.round(TypedValue.applyDimension(
-                          TypedValue.COMPLEX_UNIT_DIP, v, getResources().getDisplayMetrics()));
+                  return Math.round(v * getResources().getDisplayMetrics().density);
               }
 
-              private void showModernConnectionSheet() {
-                  LinearLayout box = new LinearLayout(this);
-                  box.setOrientation(LinearLayout.VERTICAL);
-                  box.setPadding(dp(18), dp(16), dp(18), dp(16));
-                  box.setBackgroundColor(Color.parseColor("#0f172a"));
+              private GradientDrawable roundBox(String fillHex, String strokeHex, int radiusDp, int strokePx) {
+                  GradientDrawable gd = new GradientDrawable();
+                  gd.setColor(Color.parseColor(fillHex));
+                  gd.setCornerRadius(dp(radiusDp));
+                  if (strokeHex != null) gd.setStroke(strokePx, Color.parseColor(strokeHex));
+                  return gd;
+              }
 
-                  TextView header = new TextView(this);
-                  header.setText("المزامنة والاتصال — ROMX Studio");
-                  header.setTextColor(Color.WHITE);
-                  header.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-                  header.setPadding(0, 0, 0, dp(12));
-                  box.addView(header);
+              private void showStartupSplash() {
+                  final LinearLayout splash = new LinearLayout(this);
+                  splash.setOrientation(LinearLayout.VERTICAL);
+                  splash.setGravity(Gravity.CENTER);
+                  splash.setBackgroundColor(Color.parseColor("#080b10"));
 
-                  AlertDialog dlg = new AlertDialog.Builder(this).setView(box).create();
-                  if (dlg.getWindow() != null) {
-                      GradientDrawable bg = new GradientDrawable();
-                      bg.setColor(Color.parseColor("#0f172a"));
-                      bg.setCornerRadius(dp(18));
-                      bg.setStroke(dp(1), Color.parseColor("#334155"));
-                      dlg.getWindow().setBackgroundDrawable(bg);
+                  TextView logo = new TextView(this);
+                  logo.setText("ROMX");
+                  logo.setTextSize(42);
+                  logo.setTypeface(Typeface.DEFAULT_BOLD);
+                  logo.setTextColor(Color.parseColor("#22d3ee"));
+                  logo.setGravity(Gravity.CENTER);
+
+                  TextView sub = new TextView(this);
+                  sub.setText("Studio Mobile v1.1");
+                  sub.setTextSize(15);
+                  sub.setTextColor(Color.parseColor("#94a3b8"));
+                  sub.setGravity(Gravity.CENTER);
+                  sub.setPadding(0, dp(8), 0, 0);
+
+                  splash.addView(logo);
+                  splash.addView(sub);
+                  rootFrame.addView(splash, new FrameLayout.LayoutParams(-1, -1));
+
+                  logo.setAlpha(0f);
+                  logo.setScaleX(0.8f);
+                  logo.setScaleY(0.8f);
+                  logo.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(650)
+                          .setInterpolator(new AccelerateDecelerateInterpolator()).start();
+
+                  mainHandler.postDelayed(() -> {
+                      ObjectAnimator fade = ObjectAnimator.ofFloat(splash, "alpha", 1f, 0f);
+                      fade.setDuration(450);
+                      fade.addListener(new AnimatorListenerAdapter() {
+                          @Override
+                          public void onAnimationEnd(Animator animation) {
+                              rootFrame.removeView(splash);
+                          }
+                      });
+                      fade.start();
+                  }, 1450);
+              }
+
+              private void buildMainShell() {
+                  LinearLayout shell = new LinearLayout(this);
+                  shell.setOrientation(LinearLayout.VERTICAL);
+
+                  // Top Header
+                  LinearLayout header = new LinearLayout(this);
+                  header.setOrientation(LinearLayout.HORIZONTAL);
+                  header.setGravity(Gravity.CENTER_VERTICAL);
+                  header.setBackgroundColor(Color.parseColor("#0d111a"));
+                  header.setPadding(dp(16), dp(14), dp(16), dp(14));
+
+                  LinearLayout titleCol = new LinearLayout(this);
+                  titleCol.setOrientation(LinearLayout.VERTICAL);
+                  TextView title = new TextView(this);
+                  title.setText("ROMX Studio");
+                  title.setTextColor(Color.WHITE);
+                  title.setTextSize(18);
+                  title.setTypeface(Typeface.DEFAULT_BOLD);
+
+                  headerStatusTxt = new TextView(this);
+                  headerStatusTxt.setText("جاري البحث في الواي فاي...");
+                  headerStatusTxt.setTextColor(Color.parseColor("#fbbf24"));
+                  headerStatusTxt.setTextSize(12);
+                  titleCol.addView(title);
+                  titleCol.addView(headerStatusTxt);
+                  header.addView(titleCol, new LinearLayout.LayoutParams(0, -2, 1f));
+
+                  Button cfgBtn = new Button(this);
+                  cfgBtn.setText("IP / شبكة");
+                  cfgBtn.setTextColor(Color.parseColor("#22d3ee"));
+                  cfgBtn.setTextSize(12);
+                  cfgBtn.setBackground(roundBox("#171d2b", "#334155", 12, 2));
+                  cfgBtn.setPadding(dp(12), dp(6), dp(12), dp(6));
+                  cfgBtn.setOnClickListener(v -> showIpDialog());
+                  header.addView(cfgBtn);
+                  shell.addView(header);
+
+                  // Scrollable Body
+                  ScrollView scroll = new ScrollView(this);
+                  contentArea = new LinearLayout(this);
+                  contentArea.setOrientation(LinearLayout.VERTICAL);
+                  contentArea.setPadding(dp(16), dp(16), dp(16), dp(96));
+                  scroll.addView(contentArea);
+                  shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+
+                  // Bottom Navigation (4 Native Touch Tabs)
+                  LinearLayout nav = new LinearLayout(this);
+                  nav.setOrientation(LinearLayout.HORIZONTAL);
+                  nav.setBackgroundColor(Color.parseColor("#0d111a"));
+                  nav.setPadding(dp(8), dp(8), dp(8), dp(12));
+                  String[] labels = {"الرئيسية", "المشاريع", "المزامنة", "التحديث"};
+                  for (int i = 0; i < labels.length; i++) {
+                      final int idx = i;
+                      Button tb = new Button(this);
+                      tb.setText(labels[i]);
+                      tb.setTextSize(12);
+                      tb.setTypeface(Typeface.DEFAULT_BOLD);
+                      tb.setTextColor(Color.parseColor("#e2e8f0"));
+                      tb.setBackground(roundBox("#111622", "#1e293b", 12, 2));
+                      LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(46), 1f);
+                      lp.setMargins(dp(4), 0, dp(4), 0);
+                      tb.setOnClickListener(v -> {
+                          activeTab = idx;
+                          renderBody();
+                      });
+                      nav.addView(tb, lp);
                   }
+                  shell.addView(nav);
+                  rootFrame.addView(shell, new FrameLayout.LayoutParams(-1, -1));
 
-                  box.addView(makeModeCard("🔄 مزامنة فورية (الهاتف ↔ الكمبيوتر)",
-                          "نسخ ملفات MD والمشاريع (≤ 10 MB) تلقائياً بين الجهازين",
-                          false, () -> {
-                              dlg.dismiss();
-                              webView.evaluateJavascript("window.romxTriggerSync && window.romxTriggerSync()", null);
-                          }));
-
-                  box.addView(makeModeCard("📱 وضع الهاتف (محلي بدون إنترنت)",
-                          "تشغيل الواجهة والملفات المحفوظة على الهاتف",
-                          "local".equals(currentMode), () -> {
-                              currentMode = "local";
-                              webView.loadUrl(LOCAL_URL);
-                              dlg.dismiss();
-                          }));
-
-                  box.addView(makeModeCard("💻 ضبط رابط الكمبيوتر (LAN Wi-Fi)",
-                          prefs.getString("pc_url", "http://192.168.1.100:8000"),
-                          "pc".equals(currentMode), () -> {
-                              dlg.dismiss();
-                              promptUrl("pc_url", "pc", "رابط الكمبيوتر للمزامنة التلقائية", "http://192.168.1.100:8000");
-                          }));
-
-                  box.addView(makeModeCard("🌐 الاتصال بالإنترنت (Web Port)",
-                          prefs.getString("web_url", "https://"),
-                          "web".equals(currentMode), () -> {
-                              dlg.dismiss();
-                              promptUrl("web_url", "web", "رابط البورت على الإنترنت", "https://");
-                          }));
-
-                  dlg.show();
+                  // Floating Orbiting Connection Button (زر الاتصال العائم المتحرك)
+                  fabConn = new Button(this);
+                  fabConn.setText("⚡");
+                  fabConn.setTextSize(20);
+                  fabConn.setTextColor(Color.WHITE);
+                  fabConn.setElevation(dp(12));
+                  FrameLayout.LayoutParams fabLp = new FrameLayout.LayoutParams(dp(58), dp(58));
+                  fabLp.gravity = Gravity.BOTTOM | Gravity.START;
+                  fabLp.setMargins(dp(18), 0, 0, dp(78));
+                  fabConn.setOnClickListener(v -> {
+                      if (orbitAnim != null && orbitAnim.isRunning()) {
+                          orbitAnim.cancel();
+                          animStoppedByUser = true;
+                          fabConn.setTranslationX(0);
+                          fabConn.setTranslationY(0);
+                      }
+                      autoDiscoverPc(false);
+                  });
+                  fabConn.setOnLongClickListener(v -> {
+                      showIpDialog();
+                      return true;
+                  });
+                  rootFrame.addView(fabConn, fabLp);
+                  updateFabVisual();
+                  startOrbitAnimation();
+                  renderBody();
               }
 
-              private LinearLayout makeModeCard(String title, String sub, boolean active, Runnable onClick) {
+              private void startOrbitAnimation() {
+                  if (animStoppedByUser || isConnected) return;
+                  if (orbitAnim != null && orbitAnim.isRunning()) return;
+                  orbitAnim = ValueAnimator.ofFloat(0f, (float) (2 * Math.PI));
+                  orbitAnim.setDuration(2600);
+                  orbitAnim.setRepeatCount(ValueAnimator.INFINITE);
+                  orbitAnim.setInterpolator(new LinearInterpolator());
+                  orbitAnim.addUpdateListener(anim -> {
+                      float angle = (float) anim.getAnimatedValue();
+                      fabConn.setTranslationX((float) Math.cos(angle) * dp(10));
+                      fabConn.setTranslationY((float) Math.sin(angle) * dp(10));
+                  });
+                  orbitAnim.start();
+              }
+
+              private void updateFabVisual() {
+                  if (isConnected) {
+                      if (orbitAnim != null) orbitAnim.cancel();
+                      fabConn.setTranslationX(0);
+                      fabConn.setTranslationY(0);
+                      fabConn.setBackground(roundBox("#10b981", "#6ee7b7", 29, 6));
+                      fabConn.setText("✓");
+                      headerStatusTxt.setText("متصل تلقائياً: " + pcBaseUrl.replace("http://", ""));
+                      headerStatusTxt.setTextColor(Color.parseColor("#34d399"));
+                  } else {
+                      fabConn.setBackground(roundBox("#0e7490", "#22d3ee", 29, 4));
+                      fabConn.setText("⚡");
+                      headerStatusTxt.setText("غير متصل — جاري البحث بالواي فاي");
+                      headerStatusTxt.setTextColor(Color.parseColor("#fbbf24"));
+                      startOrbitAnimation();
+                  }
+              }
+
+              private void renderBody() {
+                  contentArea.removeAllViews();
+                  if (activeTab == 0) {
+                      addCard("حالة الاتصال والمزامنة", isConnected ? "متصل بالكمبيوتر والمزامنة التلقائية نشطة" : "اضغط الزر العائم للاتصال التلقائي عبر الواي فاي", "#111622", isConnected ? "#10b981" : "#334155");
+                      addCard("الأجهزة المسجلة", devicesCount + " أجهزة", "#161d2c", "#06b6d4");
+                      addCard("المشاريع المتزامنة", projectsList.length() + " مشاريع", "#161d2c", "#8b5cf6");
+                      addCard("المساحة الفعلية على الكمبيوتر", storageHuman, "#161d2c", "#3b82f6");
+                  } else if (activeTab == 1) {
+                      if (projectsList.length() == 0) {
+                          addCard("المشاريع", "لا توجد مشاريع محملة بعد. تأكد من الاتصال بالكمبيوتر.", "#111622", "#334155");
+                      } else {
+                          for (int i = 0; i < projectsList.length(); i++) {
+                              JSONObject p = projectsList.optJSONObject(i);
+                              if (p == null) continue;
+                              final String pid = p.optString("id");
+                              String name = p.optString("name", "مشروع");
+                              String dev = p.optString("deviceSlug", "");
+                              JSONArray mds = p.optJSONArray("mdFiles");
+                              int mdLen = mds != null ? mds.length() : 0;
+                              LinearLayout card = addCard(name, dev + " • ملفات MD: " + mdLen, "#161d2c", "#06b6d4");
+                              card.setOnClickListener(v -> showProjectMdDialog(p));
+                          }
+                      }
+                  } else if (activeTab == 2) {
+                      Button pickBtn = new Button(this);
+                      pickBtn.setText("رفع ملف من الهاتف إلى الكمبيوتر");
+                      pickBtn.setTextColor(Color.BLACK);
+                      pickBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                      pickBtn.setBackground(roundBox("#22d3ee", null, 14, 0));
+                      pickBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+                      pickBtn.setOnClickListener(v -> {
+                          Intent i = new Intent(Intent.ACTION_GET_CONTENT);
+                          i.setType("*/*");
+                          startActivityForResult(Intent.createChooser(i, "اختر ملفاً للرفع"), FILE_PICK_REQ);
+                      });
+                      contentArea.addView(pickBtn, new LinearLayout.LayoutParams(-1, -2));
+
+                      View spacer = new View(this);
+                      contentArea.addView(spacer, new LinearLayout.LayoutParams(-1, dp(14)));
+
+                      Button syncNowBtn = new Button(this);
+                      syncNowBtn.setText("مزامنة فورية للبيانات الآن");
+                      syncNowBtn.setTextColor(Color.WHITE);
+                      syncNowBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                      syncNowBtn.setBackground(roundBox("#1e293b", "#06b6d4", 14, 2));
+                      syncNowBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+                      syncNowBtn.setOnClickListener(v -> syncWithPc(true));
+                      contentArea.addView(syncNowBtn, new LinearLayout.LayoutParams(-1, -2));
+                  } else {
+                      addCard("ROMX Studio Mobile v1.1", "تحديث التطبيق مباشرة من GitHub: " + GITHUB_REPO, "#111622", "#10b981");
+                      Button updBtn = new Button(this);
+                      updBtn.setText("فحص التحديثات وتنزيل أحدث APK");
+                      updBtn.setTextColor(Color.BLACK);
+                      updBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                      updBtn.setBackground(roundBox("#10b981", null, 14, 0));
+                      updBtn.setPadding(dp(16), dp(14), dp(16), dp(14));
+                      updBtn.setOnClickListener(v -> checkGithubRelease());
+                      contentArea.addView(updBtn, new LinearLayout.LayoutParams(-1, -2));
+                  }
+              }
+
+              private LinearLayout addCard(String title, String sub, String bg, String border) {
                   LinearLayout card = new LinearLayout(this);
                   card.setOrientation(LinearLayout.VERTICAL);
-                  card.setPadding(dp(14), dp(12), dp(14), dp(12));
-                  GradientDrawable bg = new GradientDrawable();
-                  bg.setColor(Color.parseColor(active ? "#164e63" : "#1e293b"));
-                  bg.setCornerRadius(dp(14));
-                  bg.setStroke(dp(1), Color.parseColor(active ? "#22d3ee" : "#334155"));
-                  card.setBackground(bg);
-
-                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                          LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-                  lp.setMargins(0, 0, 0, dp(10));
-                  card.setLayoutParams(lp);
-
+                  card.setBackground(roundBox(bg, border, 16, 2));
+                  card.setPadding(dp(16), dp(14), dp(16), dp(14));
                   TextView t1 = new TextView(this);
                   t1.setText(title);
                   t1.setTextColor(Color.WHITE);
-                  t1.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-
+                  t1.setTextSize(15);
+                  t1.setTypeface(Typeface.DEFAULT_BOLD);
                   TextView t2 = new TextView(this);
                   t2.setText(sub);
                   t2.setTextColor(Color.parseColor("#94a3b8"));
-                  t2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-                  t2.setPadding(0, dp(3), 0, 0);
-
+                  t2.setTextSize(12);
+                  t2.setPadding(0, dp(4), 0, 0);
                   card.addView(t1);
                   card.addView(t2);
-                  card.setOnClickListener(v -> onClick.run());
+                  LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+                  lp.setMargins(0, 0, 0, dp(12));
+                  contentArea.addView(card, lp);
                   return card;
               }
 
-              private void promptUrl(String prefKey, String modeName, String title, String defVal) {
-                  EditText input = new EditText(this);
-                  input.setText(prefs.getString(prefKey, defVal));
-                  input.setTextColor(Color.WHITE);
-                  input.setSingleLine(true);
+              private void showProjectMdDialog(JSONObject proj) {
+                  selectedProjectId = proj.optString("id", "proj_oneui_41_m32");
+                  JSONArray mds = proj.optJSONArray("mdFiles");
+                  StringBuilder sb = new StringBuilder();
+                  if (mds != null) {
+                      for (int i = 0; i < mds.length(); i++) {
+                          JSONObject f = mds.optJSONObject(i);
+                          if (f != null) sb.append("--- ").append(f.optString("name")).append(" ---\n").append(f.optString("content")).append("\n\n");
+                      }
+                  }
                   new AlertDialog.Builder(this)
-                          .setTitle(title)
-                          .setView(input)
-                          .setPositiveButton("حفظ واتصال", (d, w) -> {
-                              String u = input.getText().toString().trim();
-                              if (!u.startsWith("http://") && !u.startsWith("https://")) {
-                                  u = "http://" + u;
-                              }
-                              prefs.edit().putString(prefKey, u).apply();
-                              if ("pc".equals(modeName)) {
-                                  webView.evaluateJavascript("localStorage.setItem('romx_pc_url', " + org.json.JSONObject.quote(u) + "); window.romxTriggerSync && window.romxTriggerSync();", null);
-                              } else {
-                                  currentMode = modeName;
-                                  webView.loadUrl(u);
-                              }
-                          })
-                          .setNegativeButton("إلغاء", null)
+                          .setTitle(proj.optString("name"))
+                          .setMessage(sb.length() > 0 ? sb.toString() : "لا توجد ملفات MD.")
+                          .setPositiveButton("إغلاق", null)
                           .show();
+              }
+
+              private void showIpDialog() {
+                  EditText inp = new EditText(this);
+                  inp.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
+                  inp.setText(pcBaseUrl);
+                  new AlertDialog.Builder(this)
+                          .setTitle("عنوان الكمبيوتر على الواي فاي")
+                          .setView(inp)
+                          .setPositiveButton("اتصال", (d, w) -> {
+                              pcBaseUrl = inp.getText().toString().trim().replaceAll("/+$", "");
+                              getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("pc_url", pcBaseUrl).apply();
+                              syncWithPc(true);
+                          })
+                          .setNegativeButton("بحث تلقائي", (d, w) -> autoDiscoverPc(false))
+                          .show();
+              }
+
+              private String getWifiSubnetPrefix() {
+                  try {
+                      for (NetworkInterface nif : Collections.list(NetworkInterface.getNetworkInterfaces())) {
+                          for (InetAddress addr : Collections.list(nif.getInetAddresses())) {
+                              if (!addr.isLoopbackAddress() && addr instanceof Inet4Address) {
+                                  String ip = addr.getHostAddress();
+                                  if (ip != null && ip.startsWith("192.168.")) {
+                                      return ip.substring(0, ip.lastIndexOf('.'));
+                                  }
+                              }
+                          }
+                      }
+                  } catch (Exception ignored) {}
+                  return "192.168.1";
+              }
+
+              private void autoDiscoverPc(boolean silent) {
+                  if (!silent) Toast.makeText(this, "جاري البحث عن ROMX.exe في الواي فاي...", Toast.LENGTH_SHORT).show();
+                  final String prefix = getWifiSubnetPrefix();
+                  final AtomicBoolean found = new AtomicBoolean(false);
+                  for (int i = 1; i <= 254; i++) {
+                      final String cand = "http://" + prefix + "." + i + ":8000";
+                      netPool.submit(() -> {
+                          if (found.get()) return;
+                          try {
+                              HttpURLConnection c = (HttpURLConnection) new URL(cand + "/api/network-info").openConnection();
+                              c.setConnectTimeout(450);
+                              c.setReadTimeout(450);
+                              if (c.getResponseCode() == 200 && found.compareAndSet(false, true)) {
+                                  mainHandler.post(() -> {
+                                      pcBaseUrl = cand;
+                                      getSharedPreferences(PREFS, MODE_PRIVATE).edit().putString("pc_url", cand).apply();
+                                      isConnected = true;
+                                      updateFabVisual();
+                                      syncWithPc(false);
+                                      Toast.makeText(MainActivity.this, "تم الاتصال التلقائي: " + cand, Toast.LENGTH_SHORT).show();
+                                  });
+                              }
+                              c.disconnect();
+                          } catch (Exception ignored) {}
+                      });
+                  }
+              }
+
+              private void syncWithPc(boolean toastOnSuccess) {
+                  netPool.submit(() -> {
+                      try {
+                          String wsJson = httpGet(pcBaseUrl + "/api/workspace");
+                          String stJson = httpGet(pcBaseUrl + "/api/storage-analysis");
+                          JSONObject ws = new JSONObject(wsJson);
+                          JSONObject st = new JSONObject(stJson);
+                          mainHandler.post(() -> {
+                              isConnected = true;
+                              devicesCount = ws.optJSONArray("devices") != null ? ws.optJSONArray("devices").length() : 0;
+                              projectsList = ws.optJSONArray("projects") != null ? ws.optJSONArray("projects") : new JSONArray();
+                              storageHuman = st.optString("total_human", "0 B");
+                              updateFabVisual();
+                              renderBody();
+                              if (toastOnSuccess) Toast.makeText(MainActivity.this, "تمت المزامنة بنجاح", Toast.LENGTH_SHORT).show();
+                          });
+                      } catch (Exception e) {
+                          mainHandler.post(() -> {
+                              isConnected = false;
+                              updateFabVisual();
+                          });
+                      }
+                  });
+              }
+
+              private void checkGithubRelease() {
+                  Toast.makeText(this, "جاري فحص التحديثات من GitHub...", Toast.LENGTH_SHORT).show();
+                  netPool.submit(() -> {
+                      try {
+                          String jsonStr = httpGet("https://api.github.com/repos/" + GITHUB_REPO + "/releases/latest");
+                          JSONObject rel = new JSONObject(jsonStr);
+                          String tag = rel.optString("tag_name", "");
+                          String url = rel.optString("html_url", "https://github.com/" + GITHUB_REPO + "/releases");
+                          mainHandler.post(() -> {
+                              Toast.makeText(MainActivity.this, "أحدث إصدار: " + tag, Toast.LENGTH_LONG).show();
+                              startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+                          });
+                      } catch (Exception e) {
+                          mainHandler.post(() -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://github.com/" + GITHUB_REPO + "/releases"))));
+                      }
+                  });
               }
 
               @Override
               protected void onActivityResult(int req, int res, Intent data) {
-                  if (req == FILE_REQ_CODE && fileCallback != null) {
-                      Uri[] results = (res == RESULT_OK && data != null && data.getData() != null)
-                              ? new Uri[]{data.getData()} : null;
-                      fileCallback.onReceiveValue(results);
-                      fileCallback = null;
+                  if (req == FILE_PICK_REQ && res == RESULT_OK && data != null && data.getData() != null) {
+                      final Uri uri = data.getData();
+                      netPool.submit(() -> {
+                          try {
+                              String fname = "phone_upload_" + System.currentTimeMillis() + ".md";
+                              Cursor c = getContentResolver().query(uri, null, null, null, null);
+                              if (c != null && c.moveToFirst()) {
+                                  int idx = c.getColumnIndex(OpenableColumns.DISPLAY_NAME);
+                                  if (idx >= 0) fname = c.getString(idx);
+                                  c.close();
+                              }
+                              InputStream is = getContentResolver().openInputStream(uri);
+                              ByteArrayOutputStream bos = new ByteArrayOutputStream();
+                              byte[] buf = new byte[8192];
+                              int n;
+                              while ((n = is.read(buf)) > 0) bos.write(buf, 0, n);
+                              is.close();
+
+                              JSONObject payload = new JSONObject();
+                              payload.put("filename", fname);
+                              payload.put("content", bos.toString("UTF-8"));
+                              httpPost(pcBaseUrl + "/api/projects/" + selectedProjectId + "/md/upload", payload.toString());
+                              mainHandler.post(() -> {
+                                  Toast.makeText(MainActivity.this, "تم رفع الملف للكمبيوتر!", Toast.LENGTH_SHORT).show();
+                                  syncWithPc(false);
+                              });
+                          } catch (Exception e) {
+                              mainHandler.post(() -> Toast.makeText(MainActivity.this, "تعذر رفع الملف: " + e.getMessage(), Toast.LENGTH_LONG).show());
+                          }
+                      });
                   }
                   super.onActivityResult(req, res, data);
               }
 
-              @Override
-              public void onBackPressed() {
-                  if (webView != null && webView.canGoBack()) {
-                      webView.goBack();
-                  } else {
-                      super.onBackPressed();
+              private String httpGet(String urlStr) throws Exception {
+                  HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
+                  c.setConnectTimeout(3000);
+                  c.setReadTimeout(4000);
+                  BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"));
+                  StringBuilder sb = new StringBuilder();
+                  String line;
+                  while ((line = br.readLine()) != null) sb.append(line);
+                  br.close();
+                  c.disconnect();
+                  return sb.toString();
+              }
+
+              private void httpPost(String urlStr, String jsonBody) throws Exception {
+                  HttpURLConnection c = (HttpURLConnection) new URL(urlStr).openConnection();
+                  c.setRequestMethod("POST");
+                  c.setDoOutput(true);
+                  c.setRequestProperty("Content-Type", "application/json; charset=UTF-8");
+                  try (OutputStream os = c.getOutputStream()) {
+                      os.write(jsonBody.getBytes("UTF-8"));
                   }
+                  c.getResponseCode();
+                  c.disconnect();
               }
           }
           EOF
-      - name: Build APK with Gradle
+
+      - name: Build Native Android APK v1.1
         working-directory: android_native
         run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: romx-studio-apk
+          name: romx-studio-apk-v1.1
           path: android_native/app/build/outputs/apk/debug/app-debug.apk
