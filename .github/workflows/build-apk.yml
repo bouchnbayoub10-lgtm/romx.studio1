@@ -1,4 +1,4 @@
-name: Build ROMX Studio Android APK (v1.1)
+name: Build ROMX Studio Android APK (v1.2)
 
 on:
   push:
@@ -17,7 +17,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v3
         with:
           gradle-version: '8.5'
-      - name: Build Dedicated ROMX Mobile v1.1 APK
+      - name: Build Dedicated ROMX Mobile v1.2 APK
         run: |
           mkdir -p android_native/app/src/main/java/com/romx/studio
           mkdir -p android_native/app/src/main/assets/web/assets
@@ -55,8 +55,8 @@ jobs:
                   applicationId "com.romx.studio"
                   minSdk 21
                   targetSdk 33
-                  versionCode 11
-                  versionName "1.1"
+                  versionCode 12
+                  versionName "1.2"
               }
               compileOptions {
                   sourceCompatibility JavaVersion.VERSION_17
@@ -191,10 +191,10 @@ jobs:
           }
           EOF
 
-      - name: Build Dedicated Mobile APK v1.1
+      - name: Build Dedicated Mobile APK v1.2
         working-directory: android_native
         run: gradle assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: romx-mobile-apk-v1.1
+          name: romx-mobile-apk-v1.2
           path: android_native/app/build/outputs/apk/debug/app-debug.apk
